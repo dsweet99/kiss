@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::code_roles::{CodeContextSet, FileComposition, SourceRoleIndex, SourceSpan};
@@ -16,6 +16,8 @@ pub struct ContextDependencyGraph {
     inner: DependencyGraph,
     node_contexts: HashMap<String, CodeContextSet>,
     edge_origins: HashMap<(String, String), Vec<EdgeOrigin>>,
+    reference_origins: HashMap<(String, String), Vec<EdgeOrigin>>,
+    reference_cycles: bool,
 }
 
 #[derive(Default)]
@@ -33,6 +35,22 @@ impl ContextDependencyGraph {
     pub fn record_origin(&mut self, from: &str, to: &str, origin: EdgeOrigin) {
         self.inner.add_dependency(from, to);
         self.edge_origins
+            .entry((from.to_string(), to.to_string()))
+            .or_default()
+            .push(origin);
+    }
+
+    pub fn use_reference_cycles(&mut self) {
+        self.reference_cycles = true;
+    }
+
+    pub fn record_reference(&mut self, from: &str, to: &str, origin: EdgeOrigin) {
+        if from == to {
+            return;
+        }
+        self.inner.get_or_create_node(from);
+        self.inner.get_or_create_node(to);
+        self.reference_origins
             .entry((from.to_string(), to.to_string()))
             .or_default()
             .push(origin);
@@ -66,22 +84,12 @@ impl ContextDependencyGraph {
 
     #[must_use]
     pub fn production_view(&self) -> DependencyGraph {
-        filtered_view(
-            &self.inner,
-            &self.node_contexts,
-            &self.edge_origins,
-            |ctx| ctx.production,
-        )
+        filtered_view(self, |ctx| ctx.production)
     }
 
     #[must_use]
     pub fn test_view(&self) -> DependencyGraph {
-        filtered_view(
-            &self.inner,
-            &self.node_contexts,
-            &self.edge_origins,
-            |ctx| ctx.test,
-        )
+        filtered_view(self, |ctx| ctx.test)
     }
 
     #[must_use]
@@ -131,17 +139,17 @@ fn edge_is_test_only(
 }
 
 fn filtered_view(
-    inner: &DependencyGraph,
-    node_contexts: &HashMap<String, CodeContextSet>,
-    origins: &HashMap<(String, String), Vec<EdgeOrigin>>,
+    source: &ContextDependencyGraph,
     keep_ctx: fn(&CodeContextSet) -> bool,
 ) -> DependencyGraph {
+    let inner = &source.inner;
     let mut out = DependencyGraph::new();
     out.paths.clone_from(&inner.paths);
     out.path_to_module.clone_from(&inner.path_to_module);
     out.compositions.clone_from(&inner.compositions);
     for name in inner.nodes.keys() {
-        let ctx = node_contexts
+        let ctx = source
+            .node_contexts
             .get(name)
             .copied()
             .unwrap_or_else(CodeContextSet::production_only);
@@ -155,11 +163,31 @@ fn filtered_view(
         };
         let from = inner.graph[from_idx].clone();
         let to = inner.graph[to_idx].clone();
-        if keep_edge(origins, &from, &to, keep_ctx) {
+        if keep_edge(&source.edge_origins, &from, &to, keep_ctx) {
             out.add_dependency(&from, &to);
         }
     }
+    if source.reference_cycles {
+        out.reference_edges = Some(kept_references(source, &out, keep_ctx));
+    }
     out
+}
+
+fn kept_references(
+    source: &ContextDependencyGraph,
+    out: &DependencyGraph,
+    keep_ctx: fn(&CodeContextSet) -> bool,
+) -> HashSet<(String, String)> {
+    source
+        .reference_origins
+        .iter()
+        .filter(|((from, to), list)| {
+            out.nodes.contains_key(from)
+                && out.nodes.contains_key(to)
+                && list.iter().any(|origin| keep_ctx(&origin.contexts))
+        })
+        .map(|(edge, _)| edge.clone())
+        .collect()
 }
 
 fn keep_edge(

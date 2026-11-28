@@ -4,11 +4,19 @@ use crate::rust_parsing::ParsedRustFile;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 mod extract_imports;
+mod imports;
 mod include_graph;
+mod logical_names;
+mod module_bindings;
+mod path_refs;
 mod resolve;
 mod use_binds;
 
+pub(crate) use imports::{RustImports, extract_rust_imports, qualified_rust_module_name};
 pub(crate) use use_binds::collect_file_use_binds;
+
+#[cfg(test)]
+pub(crate) use extract_imports::collect_use_paths;
 
 #[cfg(test)]
 pub(crate) use resolve::{qualify_child_module, resolve_import};
@@ -24,46 +32,9 @@ pub use include_graph::{IncludeGraph, build_include_graph, expand_rust_files};
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn qualified_rust_module_name(path: &Path) -> String {
-    use std::path::Component;
+#[cfg(test)]
+mod reference_tests;
 
-    let stem = path
-        .file_stem()
-        .map_or("unknown", |s| s.to_str().unwrap_or("unknown"));
-
-    let mut dirs: Vec<String> = path
-        .parent()
-        .map(|p| {
-            p.components()
-                .filter_map(|c| match c {
-                    Component::Normal(os) => os.to_str().map(std::string::ToString::to_string),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-
-    if let Some(pos) = dirs.iter().rposition(|d| d == "src" || d == "tests") {
-        dirs = dirs[(pos + 1)..].to_vec();
-    }
-
-    if path.is_absolute() && dirs.len() > 2 {
-        dirs = dirs[(dirs.len() - 2)..].to_vec();
-    }
-
-    if stem == "mod" {
-        if dirs.is_empty() {
-            return "mod".to_string();
-        }
-        return dirs.join(".");
-    }
-
-    if dirs.is_empty() {
-        stem.to_string()
-    } else {
-        format!("{}.{}", dirs.join("."), stem)
-    }
-}
 
 pub fn build_rust_dependency_graph(parsed_files: &[&ParsedRustFile]) -> DependencyGraph {
     build_rust_dependency_graph_with_roles(parsed_files, None)
@@ -95,6 +66,7 @@ pub(crate) fn context_graph_from_imports(
     roles: &SourceRoleIndex,
 ) -> ContextDependencyGraph {
     let mut ctx = ContextDependencyGraph::empty();
+    ctx.use_reference_cycles();
     let mut internal_modules = HashSet::new();
     let mut bare_to_qualified: HashMap<String, Vec<String>> = HashMap::new();
     for (path, _) in files {
@@ -106,17 +78,32 @@ pub(crate) fn context_graph_from_imports(
             &mut bare_to_qualified,
         );
     }
+    let logical = logical_names::logical_module_names(files);
+    let bindings = logical_names::module_bindings(files, &logical.by_node);
+    let mut logical_modules: HashSet<String> = logical.to_node.keys().cloned().collect();
+    logical_modules.extend(bindings.keys().cloned());
+    let crate_names = logical_names::lib_crate_names(files);
+    let index = ModuleIndex {
+        internal_modules: &internal_modules,
+        bare_to_qualified: &bare_to_qualified,
+        bindings: &bindings,
+        logical: &logical,
+        logical_modules: &logical_modules,
+        crate_names: &crate_names,
+    };
     for (path, imports) in files {
-        add_file_origins(
-            &mut ctx,
-            path,
-            imports,
-            roles,
-            &internal_modules,
-            &bare_to_qualified,
-        );
+        add_file_origins(&mut ctx, path, imports, roles, &index);
     }
     ctx
+}
+
+struct ModuleIndex<'a> {
+    internal_modules: &'a HashSet<String>,
+    bare_to_qualified: &'a HashMap<String, Vec<String>>,
+    bindings: &'a module_bindings::ModuleBindings,
+    logical: &'a logical_names::LogicalNames,
+    logical_modules: &'a HashSet<String>,
+    crate_names: &'a HashSet<String>,
 }
 
 fn register_module_path(
@@ -144,16 +131,14 @@ fn add_file_origins(
     path: &Path,
     imports: &RustImports,
     roles: &SourceRoleIndex,
-    internal_modules: &HashSet<String>,
-    bare_to_qualified: &HashMap<String, Vec<String>>,
+    index: &ModuleIndex<'_>,
 ) {
     OriginEnv {
         ctx,
         path,
         module_name: qualified_rust_module_name(path),
         roles,
-        internal_modules,
-        bare_to_qualified,
+        index,
     }
     .add_imports(imports);
 }
@@ -163,8 +148,7 @@ struct OriginEnv<'a> {
     path: &'a Path,
     module_name: String,
     roles: &'a SourceRoleIndex,
-    internal_modules: &'a HashSet<String>,
-    bare_to_qualified: &'a HashMap<String, Vec<String>>,
+    index: &'a ModuleIndex<'a>,
 }
 
 impl OriginEnv<'_> {
@@ -172,6 +156,7 @@ impl OriginEnv<'_> {
         self.includes(&imports.include_spans);
         self.mods(&imports.mod_spans);
         self.uses(&imports.use_spans);
+        self.paths(&imports.path_spans);
     }
 
     fn includes(&mut self, include_spans: &[(String, String, SourceSpan)]) {
@@ -182,6 +167,7 @@ impl OriginEnv<'_> {
             let key = crate::rust_include::canonical_path(&target);
             if let Some(child_module) = self.ctx.inner().path_to_module.get(&key).cloned() {
                 self.edge(&from, &child_module, *span);
+                self.reference(&from, &child_module, *span);
             }
         }
     }
@@ -199,7 +185,7 @@ impl OriginEnv<'_> {
                 continue;
             }
             let expected = resolve::qualify_child_module(&from, child);
-            if self.internal_modules.contains(&expected) {
+            if self.index.internal_modules.contains(&expected) {
                 self.edge(&from, &expected, *span);
             } else {
                 self.emit_resolved(&from, child, *span);
@@ -214,13 +200,35 @@ impl OriginEnv<'_> {
         }
     }
 
+    fn paths(&mut self, path_spans: &[path_refs::PathRef]) {
+        for (suffix, segments, span) in path_spans {
+            let resolver = resolve::PathResolver {
+                internal_modules: self.index.logical_modules,
+                bindings: self.index.bindings,
+                to_node: &self.index.logical.to_node,
+                crate_names: self.index.crate_names,
+            };
+            let logical_name = self
+                .index
+                .logical
+                .by_node
+                .get(&self.module_name)
+                .map_or(self.module_name.as_str(), String::as_str);
+            if let Some(target) = resolver.resolve(logical_name, suffix, segments) {
+                let from = qualify_owner(&self.module_name, suffix);
+                self.ensure(&from, *span);
+                self.reference(&from, &target, *span);
+            }
+        }
+    }
+
     fn emit_resolved(&mut self, from: &str, import: &str, span: SourceSpan) {
         self.ensure(from, span);
         for target in resolve::resolve_import_targets(
             import,
             &self.module_name,
-            self.internal_modules,
-            self.bare_to_qualified,
+            self.index.internal_modules,
+            self.index.bare_to_qualified,
         ) {
             self.edge(from, &target, span);
         }
@@ -232,6 +240,17 @@ impl OriginEnv<'_> {
             from,
             crate::rust_include::canonical_path(self.path),
             contexts,
+        );
+    }
+
+    fn reference(&mut self, from: &str, to: &str, span: SourceSpan) {
+        self.ctx.record_reference(
+            from,
+            to,
+            EdgeOrigin {
+                source_span: span,
+                contexts: contexts_for_span(self.roles, self.path, span),
+            },
         );
     }
 
@@ -255,98 +274,6 @@ fn qualify_owner(file_module: &str, suffix: &str) -> String {
     }
 }
 
-#[derive(Clone)]
-pub(crate) struct RustImports {
-    #[allow(dead_code)]
-    pub(crate) use_roots: Vec<String>,
-    #[allow(dead_code)]
-    pub(crate) mod_decls: Vec<String>,
-    pub(crate) include_literals: Vec<String>,
-    pub(crate) use_spans: Vec<(String, String, SourceSpan)>,
-    pub(crate) mod_spans: Vec<(String, String, Option<String>, SourceSpan)>,
-    pub(crate) include_spans: Vec<(String, String, SourceSpan)>,
-}
 
-pub(crate) fn extract_rust_imports(ast: &syn::File) -> RustImports {
-    let mut use_roots = Vec::new();
-    let mut mod_decls = Vec::new();
-    let mut include_literals = Vec::new();
-    let mut use_spans = Vec::new();
-    let mut mod_spans = Vec::new();
-    let mut include_spans = Vec::new();
-    extract_imports::extract_imports_from_items_skip(
-        &ast.items,
-        &mut extract_imports::ImportSink {
-            use_roots: &mut use_roots,
-            mod_decls: &mut mod_decls,
-            include_literals: &mut include_literals,
-            use_spans: &mut use_spans,
-            mod_spans: &mut mod_spans,
-            include_spans: &mut include_spans,
-            module_suffix: String::new(),
-        },
-    );
-    RustImports {
-        use_roots,
-        mod_decls,
-        include_literals,
-        use_spans,
-        mod_spans,
-        include_spans,
-    }
-}
 
-pub(crate) fn collect_use_paths(tree: &syn::UseTree, imports: &mut Vec<String>) {
-    match tree {
-        syn::UseTree::Path(path) => {
-            let crate_name = path.ident.to_string();
-            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
-                imports.push(crate_name);
-            }
-        }
-        syn::UseTree::Name(name) => {
-            let crate_name = name.ident.to_string();
-            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
-                imports.push(crate_name);
-            }
-        }
-        syn::UseTree::Rename(rename) => {
-            let crate_name = rename.ident.to_string();
-            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
-                imports.push(crate_name);
-            }
-        }
-        syn::UseTree::Glob(_) => {}
-        syn::UseTree::Group(group) => {
-            for item in &group.items {
-                collect_use_paths(item, imports);
-            }
-        }
-    }
-}
 
-#[cfg(test)]
-mod touch_witness {
-    use super::*;
-
-    impl RustImports {
-        fn witness() -> Self {
-            Self {
-                use_roots: vec![],
-                mod_decls: vec![],
-                include_literals: vec![],
-                use_spans: vec![],
-                mod_spans: vec![],
-                include_spans: vec![],
-            }
-        }
-    }
-
-    #[test]
-    fn witness_rust_imports() {
-        let _ = RustImports::witness();
-        let parsed = syn::parse_file("use std;").unwrap();
-        let imports = extract_rust_imports(&parsed);
-        assert_eq!(imports.use_roots, vec!["std".to_string()]);
-    }
-}

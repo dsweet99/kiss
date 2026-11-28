@@ -2,7 +2,7 @@ mod context;
 mod dependency_graph {
     use petgraph::algo::tarjan_scc;
     use petgraph::graph::{DiGraph, NodeIndex};
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::ffi::OsStr;
     use std::path::{Component, Path, PathBuf};
 

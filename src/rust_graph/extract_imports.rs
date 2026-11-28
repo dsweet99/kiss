@@ -2,7 +2,6 @@ use syn::Item;
 
 use crate::code_roles::SourceSpan;
 
-use super::collect_use_paths;
 
 pub(crate) struct ImportSink<'a> {
     pub use_roots: &'a mut Vec<String>,
@@ -252,5 +251,34 @@ fn extract_imports_from_expr_sink(expr: &syn::Expr, sink: &mut ImportSink<'_>) {
             extract_imports_from_block_skip(&unsafe_expr.block, sink);
         }
         _ => {}
+    }
+}
+
+pub(crate) fn collect_use_paths(tree: &syn::UseTree, imports: &mut Vec<String>) {
+    match tree {
+        syn::UseTree::Path(path) => {
+            let crate_name = path.ident.to_string();
+            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
+                imports.push(crate_name);
+            }
+        }
+        syn::UseTree::Name(name) => {
+            let crate_name = name.ident.to_string();
+            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
+                imports.push(crate_name);
+            }
+        }
+        syn::UseTree::Rename(rename) => {
+            let crate_name = rename.ident.to_string();
+            if !matches!(crate_name.as_str(), "self" | "super" | "crate") {
+                imports.push(crate_name);
+            }
+        }
+        syn::UseTree::Glob(_) => {}
+        syn::UseTree::Group(group) => {
+            for item in &group.items {
+                collect_use_paths(item, imports);
+            }
+        }
     }
 }

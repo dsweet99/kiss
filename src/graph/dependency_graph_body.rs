@@ -6,6 +6,7 @@ pub struct DependencyGraph {
     pub paths: HashMap<String, PathBuf>,
     pub path_to_module: HashMap<PathBuf, String>,
     pub compositions: HashMap<String, FileComposition>,
+    pub reference_edges: Option<HashSet<(String, String)>>,
 }
 
 #[derive(Debug, Default)]
@@ -29,6 +30,7 @@ impl DependencyGraph {
             paths: HashMap::new(),
             path_to_module: HashMap::new(),
             compositions: HashMap::new(),
+            reference_edges: None,
         }
     }
 
@@ -62,20 +64,31 @@ impl DependencyGraph {
         metrics_at(self, idx, &mut stamp, &mut stamp_gen)
     }
 
+    #[cfg(test)]
     pub(crate) fn is_cycle(&self, scc: &[NodeIndex]) -> bool {
-        match scc.len() {
-            0 => false,
-            1 => self.graph.contains_edge(scc[0], scc[0]),
-            _ => true,
+        scc_is_cycle(&self.graph, scc)
+    }
+
+    pub fn cycle_graph(&self) -> DiGraph<String, ()> {
+        let Some(references) = &self.reference_edges else {
+            return self.graph.clone();
+        };
+        let mut out = self.graph.filter_map(|_, name| Some(name.clone()), |_, ()| None);
+        for (from, to) in references {
+            if let (Some(&a), Some(&b)) = (self.nodes.get(from), self.nodes.get(to)) {
+                out.update_edge(a, b, ());
+            }
         }
+        out
     }
 
     pub fn find_cycles(&self) -> CycleInfo {
+        let edges = self.cycle_graph();
         CycleInfo {
-            cycles: tarjan_scc(&self.graph)
+            cycles: tarjan_scc(&edges)
                 .into_iter()
-                .filter(|scc| self.is_cycle(scc))
-                .map(|scc| scc.into_iter().map(|idx| self.graph[idx].clone()).collect())
+                .filter(|scc| scc_is_cycle(&edges, scc))
+                .map(|scc| scc.into_iter().map(|idx| edges[idx].clone()).collect())
                 .collect(),
         }
     }
@@ -103,6 +116,14 @@ impl DependencyGraph {
             return false;
         };
         self.graph.find_edge(from_idx, to_idx).is_some()
+    }
+}
+
+fn scc_is_cycle(graph: &DiGraph<String, ()>, scc: &[NodeIndex]) -> bool {
+    match scc.len() {
+        0 => false,
+        1 => graph.contains_edge(scc[0], scc[0]),
+        _ => true,
     }
 }
 

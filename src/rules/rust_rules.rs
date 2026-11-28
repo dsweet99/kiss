@@ -107,7 +107,7 @@ pub(super) const RS_RULE_SPECS: &[RuleSpec] = &[
         metric: "cycle_size",
         op: ThresholdOp::AtMost,
         threshold: ThresholdValue::Usize(|c, _| c.cycle_size),
-        description: "cycle_size is the maximum allowed number of modules participating in a dependency cycle.",
+        description: "cycle_size is the maximum allowed number of modules participating in a dependency cycle. A Rust module depends on another when its code or private `use` items reference an item defined there; `mod` declarations and `pub use` re-exports alone do not count.",
     },
     RuleSpec {
         metric: "indirect_dependencies",

@@ -317,6 +317,8 @@ fn rust_imports_and_push_include_edges() {
         mod_decls: vec!["child".into()],
         include_literals: vec!["child.rs".into()],
         use_spans: vec![],
+        path_spans: vec![],
+        use_bindings: vec![],
         mod_spans: vec![],
         include_spans: vec![],
     };
