@@ -128,6 +128,12 @@ pub(super) const PY_RULE_SPECS: &[RuleSpec] = &[
         description: "cycle_size is the maximum allowed number of modules participating in an import cycle.",
     },
     RuleSpec {
+        metric: "top_level_cycle_size",
+        op: ThresholdOp::AtMost,
+        threshold: ThresholdValue::Usize(|c, _| c.top_level_cycle_size),
+        description: "top_level_cycle_size is the maximum allowed number of top-level modules in a dependency cycle between top-level modules (files grouped by their first module-path segment below any package prefix shared by every module). It catches subsystem tangles that have no file-level cycle. Unlimited unless configured.",
+    },
+    RuleSpec {
         metric: "indirect_dependencies",
         op: ThresholdOp::AtMost,
         threshold: ThresholdValue::Usize(|c, _| c.indirect_dependencies),

@@ -27,6 +27,7 @@ pub struct MetricStats {
     pub fan_in: Vec<usize>,
     pub fan_out: Vec<usize>,
     pub cycle_size: Vec<usize>,
+    pub top_level_cycle_size: Vec<usize>,
     pub indirect_dependencies: Vec<usize>,
     pub dependency_depth: Vec<usize>,
 }
@@ -58,6 +59,7 @@ impl MetricStats {
             fan_in,
             fan_out,
             cycle_size,
+            top_level_cycle_size,
             indirect_dependencies,
             dependency_depth
         );
@@ -87,6 +89,8 @@ impl MetricStats {
             self.cycle_size
                 .push(*cycle_size_by_module.get(name.as_str()).unwrap_or(&0));
         }
+        self.top_level_cycle_size
+            .extend(crate::graph::top_level_cycle_sizes(graph).into_values());
     }
 
     pub fn max_depth(&self) -> usize {

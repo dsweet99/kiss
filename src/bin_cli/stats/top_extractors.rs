@@ -49,6 +49,7 @@ pub(crate) fn extractor_for_graph(metric_id: &str) -> Option<UnitMetricExtractor
         "indirect_dependencies" => Some(|u| u.indirect_deps),
         "dependency_depth" => Some(|u| u.dependency_depth),
         "cycle_size" => Some(|u| u.cycle_size),
+        "top_level_cycle_size" => Some(|u| u.top_level_cycle_size),
         _ => None,
     }
 }

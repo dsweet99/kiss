@@ -7,5 +7,6 @@ use crate::config::Config;
 use crate::violation::Violation;
 
 use super::dependency_graph::{DependencyGraph, ModuleGraphMetrics, is_crate_root_aggregator};
+use super::top_level_cycles::{TopLevelCycle, top_level_cycles};
 
 include!("analyze_body.rs");

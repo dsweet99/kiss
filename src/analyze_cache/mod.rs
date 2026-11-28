@@ -18,7 +18,7 @@ use path_helpers::{cache_path_full, same_cached_paths};
 pub(crate) use stats_top::try_run_cached_stats_summary;
 pub use store_full::{FullCacheInputs, store_full_cache_from_run};
 
-const CACHE_SCHEMA_VERSION: &str = "v17-rust-path-references";
+const CACHE_SCHEMA_VERSION: &str = "v18-rust-include-fragments-merged";
 
 fn mix_config_into_fingerprint(mut h: u64, cfg: &Config) -> u64 {
     for u in [
@@ -43,6 +43,7 @@ fn mix_config_into_fingerprint(mut h: u64, cfg: &Config) -> u64 {
         cfg.annotations_per_function,
         cfg.calls_per_function,
         cfg.cycle_size,
+        cfg.top_level_cycle_size,
         cfg.indirect_dependencies,
         cfg.dependency_depth,
     ] {

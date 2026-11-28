@@ -114,6 +114,17 @@ pub(super) fn append_cycle_units(
         u.cycle_size = Some(cycle.len());
         units.push(u);
     }
+    for cycle in kiss::top_level_cycles(graph) {
+        let anchor = cycle.file_edges.first().map(|(from, _)| from.clone()).unwrap_or_default();
+        let path_str = graph
+            .paths
+            .get(&anchor)
+            .map_or_else(String::new, |p| p.display().to_string());
+        let name = cycle.members.join(",");
+        let mut u = kiss::UnitMetrics::new(path_str, name, "module", 1);
+        u.top_level_cycle_size = Some(cycle.members.len());
+        units.push(u);
+    }
 }
 
 #[cfg(test)]

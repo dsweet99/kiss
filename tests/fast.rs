@@ -68,3 +68,5 @@ mod rust_counts_violations;
 mod stress_break_kiss;
 #[path = "fast/stress_break_kiss_2.rs"]
 mod stress_break_kiss_2;
+#[path = "fast/top_level_cycle_metric.rs"]
+mod top_level_cycle_metric;

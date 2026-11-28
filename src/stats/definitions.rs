@@ -106,6 +106,10 @@ pub const METRICS: &[MetricDef] = &[
         scope: MetricScope::Module,
     },
     MetricDef {
+        metric_id: "top_level_cycle_size",
+        scope: MetricScope::Module,
+    },
+    MetricDef {
         metric_id: "indirect_dependencies",
         scope: MetricScope::Module,
     },

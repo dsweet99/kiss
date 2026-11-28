@@ -51,6 +51,7 @@ pub mod rust {
 
 pub mod graph {
     pub const CYCLE_SIZE: usize = 0;
+    pub const TOP_LEVEL_CYCLE_SIZE: usize = usize::MAX;
 }
 
 pub mod duplication {

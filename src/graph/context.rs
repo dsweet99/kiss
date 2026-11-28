@@ -116,6 +116,10 @@ pub fn module_name_for_path(graph: &ContextDependencyGraph, path: &Path) -> Opti
         .cloned()
 }
 
+pub fn alias_path_to_module(graph: &mut ContextDependencyGraph, path: PathBuf, module: &str) {
+    graph.inner.path_to_module.insert(path, module.to_string());
+}
+
 pub fn path_for_module_name(graph: &ContextDependencyGraph, module: &str) -> Option<PathBuf> {
     graph.inner.paths.get(module).cloned()
 }

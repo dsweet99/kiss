@@ -17,7 +17,12 @@ pub struct GenerateConfigParams<'a> {
     pub ignore: &'a [String],
 }
 
-const GRAPH_METRIC_IDS: &[&str] = &["cycle_size", "indirect_dependencies", "dependency_depth"];
+const GRAPH_METRIC_IDS: &[&str] = &[
+    "cycle_size",
+    "top_level_cycle_size",
+    "indirect_dependencies",
+    "dependency_depth",
+];
 
 fn language_max_num_tests(header: &str) -> usize {
     if header.contains("rust") {
@@ -157,6 +162,11 @@ fn append_language_section(
     );
     let _ = writeln!(out, "dependency_depth = {}", graph_max.dependency_depth);
     let _ = writeln!(out, "cycle_size = {}", graph_max.cycle_size);
+    let _ = writeln!(
+        out,
+        "top_level_cycle_size = {}",
+        graph_max.top_level_cycle_size
+    );
     out.push('\n');
 }
 

@@ -111,7 +111,8 @@ pub use gate_config::{
 };
 pub use graph::{
     ContextDependencyGraph, CycleInfo, DependencyGraph, EdgeOrigin, GraphKeyMaxima,
-    ModuleGraphMetrics, OrphanUnitFinding, OrphanUnitInput, RoleDependencyGraphs, analyze_graph,
+    ModuleGraphMetrics, OrphanUnitFinding, OrphanUnitInput, RoleDependencyGraphs, TopLevelCycle,
+    analyze_graph, top_level_cycle_sizes, top_level_cycles,
     build_dependency_graph, build_python_context_graph, collect_orphan_entry_callables,
     collect_orphan_entry_paths, compute_cyclomatic_complexity, graph_key_maxima,
     module_name_for_path, orphan_unit_violations, orphan_unit_violations_in_scope,

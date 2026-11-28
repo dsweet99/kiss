@@ -373,21 +373,23 @@ fn mixed_file_keeps_dual_origins_on_same_endpoint() {
 }
 
 #[test]
-fn include_in_inline_test_mod_keeps_inline_importer() {
+fn include_in_inline_test_mod_merges_fragment_into_inline_module() {
     let tmp = tempfile::TempDir::new().unwrap();
     let src = tmp.path().join("src");
     std::fs::create_dir_all(&src).unwrap();
-    std::fs::write(src.join("lib.rs"), "mod mixed;\n").unwrap();
+    std::fs::write(src.join("lib.rs"), "mod mixed;\nmod helper;\n").unwrap();
     std::fs::write(
         src.join("mixed.rs"),
         "#[cfg(test)]\nmod tests {\n    include!(\"frag.rs\");\n}\n",
     )
     .unwrap();
-    std::fs::write(src.join("frag.rs"), "pub fn g() {}\n").unwrap();
+    std::fs::write(src.join("frag.rs"), "pub fn g() { crate::helper::h(); }\n").unwrap();
+    std::fs::write(src.join("helper.rs"), "pub fn h() {}\n").unwrap();
     let paths = vec![
         src.join("lib.rs"),
         src.join("mixed.rs"),
         src.join("frag.rs"),
+        src.join("helper.rs"),
     ];
     let parsed: Vec<_> = paths
         .iter()
@@ -399,10 +401,16 @@ fn include_in_inline_test_mod_keeps_inline_importer() {
     let mixed = qualified_rust_module_name(&src.join("mixed.rs"));
     let tests = format!("{mixed}::tests");
     let frag = qualified_rust_module_name(&src.join("frag.rs"));
-    assert!(!ctx.production_view().imports(&mixed, &frag));
-    assert!(ctx.test_view().imports(&tests, &frag));
-    assert!(ctx.test_importers_of(&frag).contains(&tests));
-    assert!(!ctx.test_importers_of(&frag).contains(&mixed));
+    let helper = qualified_rust_module_name(&src.join("helper.rs"));
+    assert!(!ctx.inner().nodes.contains_key(&frag), "fragment must not be a node");
+    assert_eq!(
+        crate::graph::module_name_for_path(&ctx, &src.join("frag.rs")),
+        Some(tests.clone())
+    );
+    let refs_of = |g: &crate::graph::DependencyGraph| g.reference_edges.clone().unwrap_or_default();
+    assert!(refs_of(&ctx.test_view()).contains(&(tests.clone(), helper.clone())));
+    let prod = refs_of(&ctx.production_view());
+    assert!(!prod.iter().any(|(_, to)| to == &helper), "{prod:?}");
 }
 
 #[test]
@@ -427,3 +435,4 @@ fn path_attr_mod_edges_to_renamed_file() {
         "#[path] must add an edge to the renamed file's module"
     );
 }
+

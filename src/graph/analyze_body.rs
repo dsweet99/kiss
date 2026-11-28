@@ -129,6 +129,40 @@ pub(crate) fn cycle_size_violation(
     }
 }
 
+pub(crate) fn top_level_cycle_violation(
+    graph: &DependencyGraph,
+    cycle: &TopLevelCycle,
+    threshold: usize,
+) -> Violation {
+    let anchor = cycle.file_edges.first().map_or_else(
+        || cycle.members.first().cloned().unwrap_or_default(),
+        |(from, _)| from.clone(),
+    );
+    let edges = cycle
+        .file_edges
+        .iter()
+        .map(|(from, to)| format!("{from} → {to}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Violation {
+        file: get_module_path(graph, &anchor),
+        line: 1,
+        unit_name: cycle.members.first().cloned().unwrap_or_default(),
+        metric: "top_level_cycle_size".to_string(),
+        value: cycle.members.len(),
+        threshold,
+        message: format!(
+            "Top-level module cycle detected ({} top-level modules, threshold: {}): {{{}}} via file edges {}",
+            cycle.members.len(),
+            threshold,
+            cycle.members.join(", "),
+            edges
+        ),
+        suggestion: "Top-level modules should form layers. Pick the listed file edge that points from a lower layer to a higher one and move the referenced code down, or invert the dependency behind an interface."
+            .to_string(),
+    }
+}
+
 pub(crate) fn collect_module_violations(
     graph: &DependencyGraph,
     config: &Config,
@@ -199,6 +233,7 @@ pub struct GraphKeyMaxima {
     pub indirect_dependencies: usize,
     pub dependency_depth: usize,
     pub cycle_size: usize,
+    pub top_level_cycle_size: usize,
 }
 
 #[must_use]
@@ -225,10 +260,16 @@ pub fn graph_key_maxima(graph: &DependencyGraph) -> GraphKeyMaxima {
         .map(Vec::len)
         .max()
         .unwrap_or(0);
+    let top_level_cycle_size = top_level_cycles(graph)
+        .iter()
+        .map(|c| c.members.len())
+        .max()
+        .unwrap_or(0);
     GraphKeyMaxima {
         indirect_dependencies,
         dependency_depth,
         cycle_size,
+        top_level_cycle_size,
     }
 }
 
@@ -243,6 +284,11 @@ pub fn analyze_graph(
     for cycle in graph.find_cycles().cycles {
         if cycle.len() > config.cycle_size {
             violations.push(cycle_size_violation(graph, &cycle, config.cycle_size));
+        }
+    }
+    for cycle in top_level_cycles(graph) {
+        if cycle.members.len() > config.top_level_cycle_size {
+            violations.push(top_level_cycle_violation(graph, &cycle, config.top_level_cycle_size));
         }
     }
     violations

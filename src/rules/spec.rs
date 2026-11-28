@@ -27,7 +27,10 @@ pub(crate) enum ThresholdValue {
 impl ThresholdValue {
     pub(crate) fn format(&self, c: &Config, g: &GateConfig) -> String {
         match self {
-            Self::Usize(f) => f(c, g).to_string(),
+            Self::Usize(f) => match f(c, g) {
+                usize::MAX => "unlimited".to_string(),
+                v => v.to_string(),
+            },
             Self::F64(f) => format!("{:.2}", f(c, g)),
         }
     }

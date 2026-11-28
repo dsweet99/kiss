@@ -34,6 +34,7 @@ pub struct UnitMetrics {
     pub indirect_deps: Option<usize>,
     pub dependency_depth: Option<usize>,
     pub cycle_size: Option<usize>,
+    pub top_level_cycle_size: Option<usize>,
 }
 
 impl UnitMetrics {
@@ -70,6 +71,7 @@ impl UnitMetrics {
             indirect_deps: None,
             dependency_depth: None,
             cycle_size: None,
+            top_level_cycle_size: None,
         }
     }
 }

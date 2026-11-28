@@ -13,10 +13,11 @@ pub(crate) mod graph_build;
 pub(crate) mod graph_python;
 mod orphan;
 mod orphan_unit;
+mod top_level_cycles;
 mod unused;
 
 pub use context::{
-    ContextDependencyGraph, EdgeOrigin, RoleDependencyGraphs, module_name_for_path,
+    ContextDependencyGraph, EdgeOrigin, RoleDependencyGraphs, alias_path_to_module, module_name_for_path,
     path_for_module_name,
 };
 pub use dependency_graph::{
@@ -36,6 +37,7 @@ pub use orphan::{collect_orphan_entry_callables, collect_orphan_entry_paths, orp
 pub use orphan_unit::{
     OrphanUnitFinding, OrphanUnitInput, orphan_unit_violations, orphan_unit_violations_in_scope,
 };
+pub use top_level_cycles::{TopLevelCycle, top_level_cycle_sizes, top_level_cycles};
 pub(crate) use unused::GraphIsolation;
 
 #[cfg(test)]

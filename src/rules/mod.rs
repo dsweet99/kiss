@@ -70,7 +70,7 @@ fn format_rule_line(section: &str, spec: &RuleSpec, c: &Config, g: &GateConfig) 
 }
 
 fn display_op(metric: &str, op: ThresholdOp, value: &str) -> &'static str {
-    if metric == "cycle_size" && value == "0" {
+    if matches!(metric, "cycle_size" | "top_level_cycle_size") && value == "0" {
         "=="
     } else {
         op.as_str()

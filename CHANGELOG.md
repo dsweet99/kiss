@@ -10,9 +10,14 @@
 - The orphan analysis counts names in Rust attribute arguments, such as `#[arg(value_parser = parse_count)]` and `#[serde(default = "default_limit")]`, as references.
 - Rust test discovery no longer drops tests behind a negated condition it cannot decide, such as `#[cfg(not(feature = "x"))]`.
 
+### Added
+
+- `top_level_cycle_size` (`[python]`, `[rust]`, `[shared]`, `[thresholds]`): the number of top-level modules in a dependency cycle between top-level modules, which catches subsystem tangles that have no file-level cycle. `kiss stats` reports it, and `kiss check` enforces it only when the key is set; the default is unlimited. Each violation lists the top-level modules in the cycle and the file edges that connect them.
+
 ### Changed
 
 - `[test] test_coverage_threshold` and `test_coverage_scope` still load, but `kiss` now prints a warning that they have no effect.
+- In the Rust dependency graph, a file included with `include!()` is now part of the module that includes it (or of the inline `mod` that contains the `include!()`) instead of a separate node. Its references are resolved in that module's scope, and cycles no longer pass through the fragment, so `cycle_size` values and graph node counts can drop.
 
 ## 0.4.13 — 2026-10-10
 

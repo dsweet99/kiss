@@ -46,6 +46,33 @@ fn assert_cycle_size_matches(graph: &DependencyGraph) {
     assert_eq!(max.cycle_size, cycle_size);
 }
 
+fn assert_top_level_cycle_size_matches(graph: &DependencyGraph) {
+    let max = graph_key_maxima(graph).top_level_cycle_size;
+    assert_eq!(max, 2, "cycle_a and cycle_b are top-level; pathless ghost is excluded");
+    let mut config = Config::python_defaults();
+    config.top_level_cycle_size = 0;
+    let viols = analyze_graph(graph, &config);
+    let values: Vec<usize> = viols
+        .iter()
+        .filter(|v| v.metric == "top_level_cycle_size")
+        .map(|v| v.value)
+        .collect();
+    assert_eq!(values, vec![max]);
+    config.top_level_cycle_size = max;
+    assert!(
+        !analyze_graph(graph, &config)
+            .iter()
+            .any(|v| v.metric == "top_level_cycle_size"),
+        "the measured maximum must pass when used as the threshold"
+    );
+    assert!(
+        !analyze_graph(graph, &Config::python_defaults())
+            .iter()
+            .any(|v| v.metric == "top_level_cycle_size"),
+        "unlimited by default"
+    );
+}
+
 fn assert_pathless_nodes_are_not_maxima(graph: &DependencyGraph) {
     let max = graph_key_maxima(graph);
     let lib_indirect = graph.module_metrics("lib").indirect_dependencies;
@@ -85,6 +112,7 @@ fn assert_analyze_skips_pathless_and_aggregators(graph: &DependencyGraph) {
 fn graph_keys_match_analyze_graph() {
     let graph = sample_graph();
     assert_cycle_size_matches(&graph);
+    assert_top_level_cycle_size_matches(&graph);
     assert_pathless_nodes_are_not_maxima(&graph);
     assert_analyze_skips_pathless_and_aggregators(&graph);
 }

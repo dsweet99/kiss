@@ -176,6 +176,12 @@ fn importer_paths_of(ctx: &ContextDependencyGraph, test_paths: &[PathBuf]) -> Ve
         let Some(module) = module_name_for_path(ctx, path) else {
             continue;
         };
+        if let Some(owner_path) = path_for_module_name(ctx, &module)
+            && owner_path != *path
+            && owner_path != kiss::rust_include::canonical_path(path)
+        {
+            extra.insert(owner_path);
+        }
         for importer in ctx.test_importers_of(&module) {
             if let Some(importer_path) = path_for_module_name(ctx, &importer) {
                 extra.insert(importer_path);
@@ -184,3 +190,7 @@ fn importer_paths_of(ctx: &ContextDependencyGraph, test_paths: &[PathBuf]) -> Ve
     }
     extra.into_iter().collect()
 }
+
+#[cfg(test)]
+#[path = "importer_select_test.rs"]
+mod importer_select_test;

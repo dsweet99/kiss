@@ -73,6 +73,7 @@ fn config_key_for_graph(metric_id: &str) -> Option<&'static str> {
         "fan_in" => "fan_in",
         "fan_out" => "fan_out",
         "cycle_size" => "cycle_size",
+        "top_level_cycle_size" => "top_level_cycle_size",
         "indirect_dependencies" => "indirect_dependencies",
         "dependency_depth" => "dependency_depth",
         _ => return None,

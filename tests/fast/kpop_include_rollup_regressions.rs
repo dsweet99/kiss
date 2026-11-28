@@ -47,26 +47,19 @@ fn assert_canonical_include_edge(
     path_child_a: &Path,
     path_child_b: &Path,
 ) {
-    let lib_module = graph
-        .path_to_module
-        .get(&canonical_path(path_lib))
-        .expect("lib registered");
-    let a_module = graph
-        .path_to_module
-        .get(&canonical_path(path_child_a))
-        .expect("a registered");
-    let b_module = graph
-        .path_to_module
-        .get(&canonical_path(path_child_b))
-        .expect("b registered");
-    assert!(
-        graph.imports(lib_module, a_module),
-        "include!(\"a/child.rs\") must resolve via canonical path, not basename fallback to b/child.rs"
+    let module_of = |p: &Path| graph.path_to_module.get(&canonical_path(p)).cloned();
+    let lib_module = module_of(path_lib).expect("lib registered");
+    assert_eq!(
+        module_of(path_child_a).as_ref(),
+        Some(&lib_module),
+        "include!(\"a/child.rs\") must merge a/child.rs into lib via its canonical path"
     );
-    assert!(
-        !graph.imports(lib_module, b_module),
-        "lib must not depend on b/child.rs when including a/child.rs"
+    let b_module = module_of(path_child_b).expect("b registered");
+    assert_ne!(
+        b_module, lib_module,
+        "b/child.rs is not included, so it must keep its own node (no basename fallback)"
     );
+    assert!(graph.nodes.contains_key(&b_module));
 }
 
 #[test]

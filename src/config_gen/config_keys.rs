@@ -27,6 +27,7 @@ fn common_config_key_file(metric_id: &str) -> Option<&'static str> {
 fn common_config_key_graph(metric_id: &str) -> Option<&'static str> {
     match metric_id {
         "cycle_size" => Some("cycle_size"),
+        "top_level_cycle_size" => Some("top_level_cycle_size"),
         "indirect_dependencies" => Some("indirect_dependencies"),
         "dependency_depth" => Some("dependency_depth"),
         _ => None,

@@ -63,6 +63,7 @@ fn metric_values_graph<'a>(stats: &'a MetricStats, metric_id: &str) -> Option<&'
         "fan_in" => &stats.fan_in,
         "fan_out" => &stats.fan_out,
         "cycle_size" => &stats.cycle_size,
+        "top_level_cycle_size" => &stats.top_level_cycle_size,
         "indirect_dependencies" => &stats.indirect_dependencies,
         "dependency_depth" => &stats.dependency_depth,
         _ => return None,

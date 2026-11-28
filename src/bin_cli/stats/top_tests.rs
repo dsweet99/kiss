@@ -60,10 +60,13 @@ fn append_cycle_units_emits_one_unit_per_cycle() {
     g.add_dependency("mod_c", "mod_a");
     let mut units = Vec::new();
     append_cycle_units(&mut units, &g);
-    assert_eq!(units.len(), 1);
+    assert_eq!(units.len(), 2, "one file-cycle unit and one top-level-cycle unit");
     assert_eq!(units[0].cycle_size, Some(3));
     assert_eq!(units[0].name, "mod_a");
     assert_eq!(units[0].file, "mod_a.rs");
+    assert_eq!(units[1].top_level_cycle_size, Some(3));
+    assert_eq!(units[1].name, "mod_a,mod_b,mod_c");
+    assert_eq!(units[1].file, "mod_a.rs");
 }
 
 #[test]

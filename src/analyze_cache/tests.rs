@@ -281,7 +281,7 @@ fn fingerprint_includes_gate_orphan_allowed() {
 fn fingerprint_covers_all_config_fields() {
     let field_count = std::mem::size_of::<Config>() / std::mem::size_of::<usize>();
     assert_eq!(
-        field_count, 23,
+        field_count, 24,
         "Config field count changed; update mix_config_into_fingerprint and this test"
     );
 
@@ -307,6 +307,7 @@ fn fingerprint_covers_all_config_fields() {
         annotations_per_function: _,
         calls_per_function: _,
         cycle_size: _,
+        top_level_cycle_size: _,
         indirect_dependencies: _,
         dependency_depth: _,
     } = Config::python_defaults();

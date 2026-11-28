@@ -4,7 +4,12 @@ use crate::stats::{MetricStats, compute_summaries};
 use super::collect::CollectedLang;
 use super::config_keys::{python_config_key, rust_config_key};
 
-const GRAPH_METRIC_IDS: &[&str] = &["cycle_size", "indirect_dependencies", "dependency_depth"];
+const GRAPH_METRIC_IDS: &[&str] = &[
+    "cycle_size",
+    "top_level_cycle_size",
+    "indirect_dependencies",
+    "dependency_depth",
+];
 
 pub fn raise_measured_thresholds(text: &str, py: &CollectedLang, rs: &CollectedLang) -> String {
     let mut out = text.to_string();
@@ -46,7 +51,13 @@ fn raise_language(
         "dependency_depth",
         graph_max.dependency_depth,
     );
-    raise_key(&out, section, "cycle_size", graph_max.cycle_size)
+    out = raise_key(&out, section, "cycle_size", graph_max.cycle_size);
+    raise_key(
+        &out,
+        section,
+        "top_level_cycle_size",
+        graph_max.top_level_cycle_size,
+    )
 }
 
 fn raise_key(text: &str, section: &str, key: &str, measured: usize) -> String {

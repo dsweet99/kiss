@@ -21,6 +21,7 @@ pub const THRESHOLDS_KEYS: &[&str] = &[
     "annotations_per_function",
     "calls_per_function",
     "cycle_size",
+    "top_level_cycle_size",
     "indirect_dependencies",
     "dependency_depth",
 ];
@@ -34,6 +35,7 @@ pub const SHARED_KEYS: &[&str] = &[
     "types_per_file",
     "imported_names_per_file",
     "cycle_size",
+    "top_level_cycle_size",
     "indirect_dependencies",
     "dependency_depth",
 ];
@@ -61,6 +63,7 @@ pub const PYTHON_KEYS: &[&str] = &[
     "concrete_types_per_file",
     "types_per_file",
     "cycle_size",
+    "top_level_cycle_size",
     "indirect_dependencies",
     "dependency_depth",
     "max_num_tests",
@@ -87,6 +90,7 @@ pub const RUST_KEYS: &[&str] = &[
     "calls_per_function",
     "imported_names_per_file",
     "cycle_size",
+    "top_level_cycle_size",
     "indirect_dependencies",
     "dependency_depth",
     "max_num_tests",

@@ -37,6 +37,7 @@ pub(crate) fn apply_thresholds(config: &mut Config, table: &toml::Table) {
         "annotations_per_function" => annotations_per_function,
         "calls_per_function" => calls_per_function,
         "cycle_size" => cycle_size,
+        "top_level_cycle_size" => top_level_cycle_size,
         "indirect_dependencies" => indirect_dependencies,
         "dependency_depth" => dependency_depth);
 }
@@ -56,6 +57,7 @@ pub(crate) fn apply_shared(config: &mut Config, table: &toml::Table) {
         "types_per_file" => concrete_types_per_file,
         "imported_names_per_file" => imported_names_per_file,
         "cycle_size" => cycle_size,
+        "top_level_cycle_size" => top_level_cycle_size,
         "indirect_dependencies" => indirect_dependencies,
         "dependency_depth" => dependency_depth);
 }
@@ -81,7 +83,8 @@ pub(crate) fn apply_python(config: &mut Config, table: &toml::Table) {
         "concrete_types_per_file" => concrete_types_per_file,
 
         "types_per_file" => concrete_types_per_file,
-        "cycle_size" => cycle_size, "indirect_dependencies" => indirect_dependencies, "dependency_depth" => dependency_depth);
+        "cycle_size" => cycle_size, "top_level_cycle_size" => top_level_cycle_size,
+        "indirect_dependencies" => indirect_dependencies, "dependency_depth" => dependency_depth);
 }
 
 pub(crate) fn apply_rust(config: &mut Config, table: &toml::Table) {
@@ -104,7 +107,8 @@ pub(crate) fn apply_rust(config: &mut Config, table: &toml::Table) {
         "nested_function_depth" => nested_function_depth, "boolean_parameters" => boolean_parameters,
         "attributes_per_function" => annotations_per_function, "calls_per_function" => calls_per_function,
         "imported_names_per_file" => imported_names_per_file,
-        "cycle_size" => cycle_size, "indirect_dependencies" => indirect_dependencies, "dependency_depth" => dependency_depth);
+        "cycle_size" => cycle_size, "top_level_cycle_size" => top_level_cycle_size,
+        "indirect_dependencies" => indirect_dependencies, "dependency_depth" => dependency_depth);
 }
 
 pub(super) fn apply_thresholds_and_shared(config: &mut Config, table: &toml::Table) {

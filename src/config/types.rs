@@ -132,6 +132,7 @@ pub struct Config {
     pub annotations_per_function: usize,
     pub calls_per_function: usize,
     pub cycle_size: usize,
+    pub top_level_cycle_size: usize,
     pub indirect_dependencies: usize,
     pub dependency_depth: usize,
 }
@@ -174,6 +175,7 @@ impl Config {
             annotations_per_function: py::DECORATORS_PER_FUNCTION,
             calls_per_function: py::CALLS_PER_FUNCTION,
             cycle_size: defaults::graph::CYCLE_SIZE,
+            top_level_cycle_size: defaults::graph::TOP_LEVEL_CYCLE_SIZE,
             indirect_dependencies: py::INDIRECT_DEPENDENCIES,
             dependency_depth: py::DEPENDENCY_DEPTH,
         }
@@ -203,6 +205,7 @@ impl Config {
             annotations_per_function: rs::ATTRIBUTES_PER_FUNCTION,
             calls_per_function: rs::CALLS_PER_FUNCTION,
             cycle_size: defaults::graph::CYCLE_SIZE,
+            top_level_cycle_size: defaults::graph::TOP_LEVEL_CYCLE_SIZE,
             indirect_dependencies: rs::INDIRECT_DEPENDENCIES,
             dependency_depth: rs::DEPENDENCY_DEPTH,
         }

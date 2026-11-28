@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 mod extract_imports;
 mod imports;
 mod include_graph;
+mod include_owners;
 mod logical_names;
 mod module_bindings;
 mod path_refs;
@@ -67,9 +68,17 @@ pub(crate) fn context_graph_from_imports(
 ) -> ContextDependencyGraph {
     let mut ctx = ContextDependencyGraph::empty();
     ctx.use_reference_cycles();
+    let owners = include_owners::include_owners(files);
+    let named = include_owners::module_view(files, &owners);
     let mut internal_modules = HashSet::new();
     let mut bare_to_qualified: HashMap<String, Vec<String>> = HashMap::new();
     for (path, _) in files {
+        let key = crate::rust_include::canonical_path(path);
+        if let Some(owner) = owners.get(&key) {
+            let module = qualified_rust_module_name(&owner.file);
+            crate::graph::alias_path_to_module(&mut ctx, key, &qualify_owner(&module, &owner.suffix));
+            continue;
+        }
         register_module_path(
             &mut ctx,
             path,
@@ -78,8 +87,8 @@ pub(crate) fn context_graph_from_imports(
             &mut bare_to_qualified,
         );
     }
-    let logical = logical_names::logical_module_names(files);
-    let bindings = logical_names::module_bindings(files, &logical.by_node);
+    let logical = logical_names::logical_module_names(&named);
+    let bindings = logical_names::module_bindings(&named, &logical.by_node);
     let mut logical_modules: HashSet<String> = logical.to_node.keys().cloned().collect();
     logical_modules.extend(bindings.keys().cloned());
     let crate_names = logical_names::lib_crate_names(files);
@@ -90,9 +99,18 @@ pub(crate) fn context_graph_from_imports(
         logical: &logical,
         logical_modules: &logical_modules,
         crate_names: &crate_names,
+        owners: &owners,
     };
-    for (path, imports) in files {
-        add_file_origins(&mut ctx, path, imports, roles, &index);
+    for ((path, _), (module_path, imports)) in files.iter().zip(&named) {
+        OriginEnv {
+            ctx: &mut ctx,
+            path,
+            node_path: crate::rust_include::canonical_path(module_path),
+            module_name: qualified_rust_module_name(module_path),
+            roles,
+            index: &index,
+        }
+        .add_imports(imports);
     }
     ctx
 }
@@ -104,6 +122,7 @@ struct ModuleIndex<'a> {
     logical: &'a logical_names::LogicalNames,
     logical_modules: &'a HashSet<String>,
     crate_names: &'a HashSet<String>,
+    owners: &'a include_owners::IncludeOwners,
 }
 
 fn register_module_path(
@@ -126,26 +145,10 @@ fn register_module_path(
     ctx.register_module(&qualified, crate::rust_include::canonical_path(path), roles);
 }
 
-fn add_file_origins(
-    ctx: &mut ContextDependencyGraph,
-    path: &Path,
-    imports: &RustImports,
-    roles: &SourceRoleIndex,
-    index: &ModuleIndex<'_>,
-) {
-    OriginEnv {
-        ctx,
-        path,
-        module_name: qualified_rust_module_name(path),
-        roles,
-        index,
-    }
-    .add_imports(imports);
-}
-
 struct OriginEnv<'a> {
     ctx: &'a mut ContextDependencyGraph,
     path: &'a Path,
+    node_path: PathBuf,
     module_name: String,
     roles: &'a SourceRoleIndex,
     index: &'a ModuleIndex<'a>,
@@ -165,6 +168,9 @@ impl OriginEnv<'_> {
             self.ensure(&from, *span);
             let target = crate::rust_include::resolve_include_path(self.path, lit);
             let key = crate::rust_include::canonical_path(&target);
+            if self.index.owners.contains_key(&key) {
+                continue;
+            }
             if let Some(child_module) = self.ctx.inner().path_to_module.get(&key).cloned() {
                 self.edge(&from, &child_module, *span);
                 self.reference(&from, &child_module, *span);
@@ -236,11 +242,8 @@ impl OriginEnv<'_> {
 
     fn ensure(&mut self, from: &str, span: SourceSpan) {
         let contexts = contexts_for_span(self.roles, self.path, span);
-        self.ctx.ensure_named_node(
-            from,
-            crate::rust_include::canonical_path(self.path),
-            contexts,
-        );
+        self.ctx
+            .ensure_named_node(from, self.node_path.clone(), contexts);
     }
 
     fn reference(&mut self, from: &str, to: &str, span: SourceSpan) {

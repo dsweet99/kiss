@@ -103,6 +103,10 @@ kiss viz graph.md --zoom=0.25
 ```
 This will create a Mermaid plot inside the markdown file graph.md (viewable in VSCode/Cursor). Graph nodes are modules (files). An edge means one module uses code defined in another; these are the same edges `kiss check` uses to find `cycle_size` cycles, so any cycle it reports appears in the drawing. (In Rust, `mod` declarations and `pub use` re-exports are not edges by themselves.) `--zoom=0.25` coarsens the graph by merging nodes. `--zoom=1.0` includes every module. `--zoom=0.0` produces the trivial graph with one node representing your entire codebase.
 
+In Rust, a file pulled in with `include!()` is part of the module that includes it, so it is not a separate node: its references count as references made by the including module (or by the inline `mod` that contains the `include!()`).
+
+`kiss stats` also reports `top_level_cycle_size`: files are grouped into top-level modules (in Rust, the first segment of the module path, such as `graph` for `src/graph/orphan.rs`; in Python, the first package level below any package prefix that every module shares), and a cycle between those groups is a tangle between subsystems even when no files form a cycle. It is not enforced unless you set it, e.g. `top_level_cycle_size = 0` under `[python]` or `[rust]`. A violation lists the top-level modules in the cycle and one file-to-file edge for each dependency between them.
+
 ![Dependency graph example](images/graph.png)
 
 
