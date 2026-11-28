@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Fixed
+
+- `kiss test` runs the orphan gate again. With `orphan_detection = true`, a passing run now exits 1 and prints `VIOLATION:orphan:...` lines. Runs with a target report only orphans inside that target. The gate had been disconnected, so repositories that set `orphan_detection = true` may see violations that went unreported.
+- `kiss test` enforces `max_num_tests` again. Bare `kiss test` and `kiss test .` compare each language's test population with its limit after the tests pass; a run with a narrower target does not apply this gate.
+- Rust test discovery evaluates `target_os`, `target_family`, and `target_arch` conditions, file-level `#![cfg(...)]`, and `#[cfg(...)]` on `mod` declarations, so tests compiled out on the host are no longer requested or counted, and a full run no longer warns about them.
+- The orphan analysis counts names in Rust attribute arguments, such as `#[arg(value_parser = parse_count)]` and `#[serde(default = "default_limit")]`, as references.
+- Rust test discovery no longer drops tests behind a negated condition it cannot decide, such as `#[cfg(not(feature = "x"))]`.
+
+### Changed
+
+- `[test] test_coverage_threshold` and `test_coverage_scope` still load, but `kiss` now prints a warning that they have no effect.
+
 ## 0.4.13 — 2026-10-10
 
 ### Removed

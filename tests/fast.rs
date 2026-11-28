@@ -24,6 +24,8 @@ mod fix_h1_error_nodes;
 mod fix_h5_phantom_orphans;
 #[path = "fast/journal_hypotheses.rs"]
 mod journal_hypotheses;
+#[path = "fast/kiss_test_repository_gates.rs"]
+mod kiss_test_repository_gates;
 #[path = "fast/kpop_definitions.rs"]
 mod kpop_definitions;
 #[path = "fast/kpop_definitions_2.rs"]

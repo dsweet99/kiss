@@ -58,7 +58,8 @@ pub(crate) fn run_overlapped_test(
         print_joined_dry_run(&planned, &options)?;
         return Ok(0);
     }
-    finish_joined_run(&planned, &options, process_started, jobs)
+    let code = finish_joined_run(&planned, &options, process_started, jobs)?;
+    super::run_gates::enforce_after_passing_run(a, &planned, code)
 }
 
 fn joined_has_work(planned: &PlannedSelectors) -> bool {

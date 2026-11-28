@@ -1,26 +1,23 @@
-#![cfg_attr(not(test), allow(dead_code))]
 use std::path::{Path, PathBuf};
 
 use kiss::{
-    OrphanUnitInput, build_python_context_graph, build_rust_context_graph,
-    collect_orphan_entry_callables, collect_orphan_entry_paths, orphan_unit_findings,
+    OrphanUnitFinding, OrphanUnitInput, Violation, build_python_context_graph,
+    build_rust_context_graph, collect_orphan_entry_callables, collect_orphan_entry_paths,
+    orphan_unit_violations_in_scope,
 };
 
 use crate::analyze_parse::parse_classified;
 
-pub(crate) fn collect_orphan_unit_findings(
+pub(crate) fn collect_orphan_unit_violations(
     repo_root: &Path,
     py_files: &[PathBuf],
     rs_files: &[PathBuf],
     orphan_allowed: &[String],
-) -> Result<Vec<kiss::OrphanUnitFinding>, ()> {
-    with_orphan_input(
-        repo_root,
-        py_files,
-        rs_files,
-        orphan_allowed,
-        orphan_unit_findings,
-    )
+    in_scope: impl Fn(&OrphanUnitFinding) -> bool,
+) -> Result<Vec<Violation>, ()> {
+    with_orphan_input(repo_root, py_files, rs_files, orphan_allowed, |input| {
+        orphan_unit_violations_in_scope(input, in_scope)
+    })
 }
 
 fn with_orphan_input<T>(
@@ -66,11 +63,12 @@ fn with_orphan_input<T>(
 
 #[cfg(test)]
 mod orphan_unit_gate_test {
-    use super::collect_orphan_unit_findings;
+    use super::collect_orphan_unit_violations;
     use std::path::PathBuf;
 
     fn has_orphans(repo_root: &std::path::Path, py: &[PathBuf], rs: &[PathBuf]) -> bool {
-        collect_orphan_unit_findings(repo_root, py, rs, &[]).map_or(true, |found| !found.is_empty())
+        collect_orphan_unit_violations(repo_root, py, rs, &[], |_| true)
+            .map_or(true, |found| !found.is_empty())
     }
 
     #[test]
@@ -101,6 +99,28 @@ mod orphan_unit_gate_test {
         let lib = tmp.path().join("lib.rs");
         std::fs::write(&lib, "pub fn unused() { let _x = 1; }\n").unwrap();
         assert!(has_orphans(tmp.path(), &[], &[lib]));
+    }
+
+    #[test]
+    fn scope_limits_reported_orphans_but_not_reachability() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let lib = tmp.path().join("lib.rs");
+        std::fs::write(&lib, "pub fn first() {}\npub fn second() {}\n").unwrap();
+        let names = |wanted: &'static str| -> Vec<String> {
+            collect_orphan_unit_violations(
+                tmp.path(),
+                &[],
+                std::slice::from_ref(&lib),
+                &[],
+                |found| found.unit_name == wanted,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|violation| violation.unit_name)
+            .collect()
+        };
+        assert_eq!(names("first"), ["first"]);
+        assert!(names("absent").is_empty());
     }
 
     #[test]

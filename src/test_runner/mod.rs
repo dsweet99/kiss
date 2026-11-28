@@ -214,6 +214,7 @@ fn plan_for_invocation(a: &RunTestCmdArgs<'_>) -> Result<PlannedSelectors, Strin
 mod lang_registry;
 mod pipeline;
 mod plan;
+mod run_gates;
 pub(crate) mod workspace_selector_cache;
 #[cfg(test)]
 pub(crate) use plan::{

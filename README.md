@@ -58,7 +58,7 @@ VIOLATION:duplication:src/users.py:10:create_user: 80% similar, 2 copies: [src/u
 
 ## `kiss test`
 
-`kiss test` runs your unit tests and flags too-long-running unit tests, too many tests, and (optionally) orphan units as violations.
+`kiss test` runs your unit tests and flags too-long-running unit tests, too many tests, and (optionally) orphan units as violations. The test-count and orphan gates run after the tests pass and make `kiss test` exit 1. The test-count gate applies to whole-repository runs. With a target, the orphan gate reports only orphans inside that target, although reachability is always computed over the whole repository.
 `kiss test` is designed to be an efficient and robust unit test runner for both Python and Rust. It supports
 - Caching, to avoid reruns of working tests
 - Parallelization, to speed up test running

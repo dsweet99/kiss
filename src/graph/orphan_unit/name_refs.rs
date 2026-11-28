@@ -155,6 +155,12 @@ impl<'ast> Visit<'ast> for NameRefVisitor {
         syn::visit::visit_macro(self, node);
         push_token_idents(node.tokens.clone(), &mut self.out);
     }
+
+    fn visit_attribute(&mut self, node: &'ast syn::Attribute) {
+        if let syn::Meta::List(list) = &node.meta {
+            push_attribute_refs(list.tokens.clone(), &mut self.out);
+        }
+    }
 }
 
 fn push_ident(ident: &proc_macro2::Ident, out: &mut Vec<(String, String, usize)>) {
@@ -168,6 +174,30 @@ fn push_token_idents(tokens: proc_macro2::TokenStream, out: &mut Vec<(String, St
             proc_macro2::TokenTree::Group(group) => push_token_idents(group.stream(), out),
             proc_macro2::TokenTree::Punct(_) | proc_macro2::TokenTree::Literal(_) => {}
         }
+    }
+}
+
+fn push_attribute_refs(tokens: proc_macro2::TokenStream, out: &mut Vec<(String, String, usize)>) {
+    for tree in tokens {
+        match tree {
+            proc_macro2::TokenTree::Ident(ident) => push_ident(&ident, out),
+            proc_macro2::TokenTree::Group(group) => push_attribute_refs(group.stream(), out),
+            proc_macro2::TokenTree::Literal(literal) => push_string_path(&literal, out),
+            proc_macro2::TokenTree::Punct(_) => {}
+        }
+    }
+}
+
+fn push_string_path(literal: &proc_macro2::Literal, out: &mut Vec<(String, String, usize)>) {
+    let Ok(text) = syn::parse_str::<syn::LitStr>(&literal.to_string()) else {
+        return;
+    };
+    let Ok(path) = syn::parse_str::<syn::Path>(&text.value()) else {
+        return;
+    };
+    let line = literal.span().start().line;
+    for segment in &path.segments {
+        out.push((String::new(), segment.ident.to_string(), line));
     }
 }
 
@@ -287,6 +317,22 @@ mod name_refs_test {
         for name in ["helper", "inner"] {
             assert!(got.iter().any(|(_, last)| last == name), "{name}: {got:?}");
         }
+    }
+
+    #[test]
+    fn attribute_arguments_are_refs() {
+        let got = refs(
+            "#[derive(Parser)]\nstruct Opts {\n    #[arg(value_parser = parse_count)]\n    count: usize,\n    #[serde(default = \"defaults::limit\")]\n    limit: usize,\n}\n",
+        );
+        for name in ["parse_count", "defaults", "limit", "Parser"] {
+            assert!(got.iter().any(|(_, last)| last == name), "{name}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn plain_attribute_strings_with_spaces_are_not_refs() {
+        let got = refs("#[deprecated(note = \"use the other helper\")]\nfn f() {}\n");
+        assert!(!got.iter().any(|(_, last)| last == "use"), "{got:?}");
     }
 
     #[test]

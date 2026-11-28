@@ -109,6 +109,9 @@ fn reachable_rust_sources_from(entry_paths: impl IntoIterator<Item = PathBuf>) -
         let Ok(ast) = syn::parse_file(&source) else {
             continue;
         };
+        if !crate::rust_test_refs::attrs_active_on_host(&ast.attrs) {
+            continue;
+        }
         for child in rust_child_source_paths(&path, &ast.items) {
             if child.is_file() {
                 stack.push(canonical_path(&child));
@@ -133,6 +136,9 @@ fn collect_child_source_paths(
     for item in items {
         match item {
             syn::Item::Mod(module) => {
+                if !crate::rust_test_refs::attrs_active_on_host(&module.attrs) {
+                    continue;
+                }
                 if let Some((_, nested)) = &module.content {
                     let mut dirs = inline_dirs.to_vec();
                     dirs.push(inline_mod_segment(module));
@@ -559,6 +565,31 @@ mod rust_roles_test {
         assert!(reachable.contains(&canonical_path(&src.join("lib.rs"))));
         assert!(reachable.contains(&canonical_path(&src.join("kept.rs"))));
         assert!(!reachable.contains(&canonical_path(&src.join("orphan.rs"))));
+    }
+
+    #[test]
+    fn reachable_sources_skip_modules_gated_off_the_host() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            tmp.path().join("Cargo.toml"),
+            "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n",
+        )
+        .unwrap();
+        std::fs::write(
+            src.join("lib.rs"),
+            "#[cfg(target_os = \"no_such_os\")]\nmod off;\n#[cfg(test)]\nmod on;\n",
+        )
+        .unwrap();
+        std::fs::write(src.join("off.rs"), "mod below_off;\n").unwrap();
+        std::fs::write(src.join("below_off.rs"), "pub fn b() {}\n").unwrap();
+        std::fs::write(src.join("on.rs"), "pub fn n() {}\n").unwrap();
+
+        let reachable = reachable_workspace_rust_sources(tmp.path()).unwrap();
+        assert!(reachable.contains(&canonical_path(&src.join("on.rs"))));
+        assert!(!reachable.contains(&canonical_path(&src.join("off.rs"))));
+        assert!(!reachable.contains(&canonical_path(&src.join("below_off.rs"))));
     }
 
     #[test]

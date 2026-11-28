@@ -48,23 +48,26 @@ pub struct OrphanUnitFinding {
 
 #[must_use]
 pub fn orphan_unit_violations(input: &OrphanUnitInput<'_>) -> Vec<Violation> {
-    let (candidates, orphans) = evaluate(input);
-    let orphan_refs: Vec<&UnitRef> = orphans.iter().collect();
-    report::to_violations(&candidates, &orphan_refs)
+    orphan_unit_violations_in_scope(input, |_| true)
 }
 
-#[must_use]
-pub fn orphan_unit_findings(input: &OrphanUnitInput<'_>) -> Vec<OrphanUnitFinding> {
-    let (_, orphans) = evaluate(input);
-    orphans
-        .into_iter()
-        .map(|unit| OrphanUnitFinding {
-            file: unit.file,
-            unit_name: unit.name,
-            start_line: unit.start_line,
-            end_line: unit.end_line,
+pub fn orphan_unit_violations_in_scope(
+    input: &OrphanUnitInput<'_>,
+    in_scope: impl Fn(&OrphanUnitFinding) -> bool,
+) -> Vec<Violation> {
+    let (candidates, orphans) = evaluate(input);
+    let orphan_refs: Vec<&UnitRef> = orphans
+        .iter()
+        .filter(|unit| {
+            in_scope(&OrphanUnitFinding {
+                file: unit.file.clone(),
+                unit_name: unit.name.clone(),
+                start_line: unit.start_line,
+                end_line: unit.end_line,
+            })
         })
-        .collect()
+        .collect();
+    report::to_violations(&candidates, &orphan_refs)
 }
 
 fn evaluate(input: &OrphanUnitInput<'_>) -> (Vec<UnitRef>, Vec<UnitRef>) {

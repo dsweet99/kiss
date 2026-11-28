@@ -113,8 +113,8 @@ pub use graph::{
     ModuleGraphMetrics, OrphanUnitFinding, OrphanUnitInput, RoleDependencyGraphs, analyze_graph,
     build_dependency_graph, build_python_context_graph, collect_orphan_entry_callables,
     collect_orphan_entry_paths, compute_cyclomatic_complexity, graph_key_maxima,
-    module_name_for_path, orphan_unit_findings, orphan_unit_violations, orphan_violations,
-    path_for_module_name,
+    module_name_for_path, orphan_unit_violations, orphan_unit_violations_in_scope,
+    orphan_violations, path_for_module_name,
 };
 pub use layout_cycles::{CycleBreakSuggestion, LayoutCycleAnalysis, analyze_cycles};
 pub use layout_layers::{LayerInfo, compute_layers};

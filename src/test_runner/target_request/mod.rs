@@ -22,7 +22,8 @@ pub(crate) use canon::colon_to_nodeid;
 #[cfg(test)]
 pub(crate) use projection::build_slice_projection;
 pub(crate) use request_paths::request_source_paths;
-pub(crate) use resolve::git_resolve_args;
+pub(crate) use resolve::{git_resolve_args, resolve_only};
+pub(crate) use resolved::SourceRegion;
 pub(crate) use types::{GitFocus, TargetFocus, TargetRequest};
 
 #[cfg(test)]

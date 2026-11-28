@@ -3,6 +3,9 @@ use syn::{Attribute, Item};
 
 use crate::rust_parsing::ParsedRustFile;
 
+mod host_cfg;
+pub use host_cfg::attrs_active_on_host;
+
 #[must_use]
 pub fn has_rust_test_attribute(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attribute| {
@@ -48,47 +51,6 @@ fn nested_test_module_prefix(prefix: &str, mod_name: &str) -> String {
     } else {
         format!("{prefix}::{mod_name}")
     }
-}
-
-fn attrs_active_on_host(attrs: &[Attribute]) -> bool {
-    attrs.iter().all(|attribute| {
-        if !attribute.path().is_ident("cfg") {
-            return true;
-        }
-        match attribute.parse_args::<syn::Meta>() {
-            Ok(meta) => eval_cfg_meta(&meta),
-            Err(_) => true,
-        }
-    })
-}
-
-fn eval_cfg_meta(meta: &syn::Meta) -> bool {
-    match meta {
-        syn::Meta::Path(path) if path.is_ident("windows") => cfg!(windows),
-        syn::Meta::Path(path) if path.is_ident("unix") => cfg!(unix),
-        syn::Meta::List(list) if list.path.is_ident("not") => {
-            syn::parse2::<syn::Meta>(list.tokens.clone())
-                .map(|inner| !eval_cfg_meta(&inner))
-                .unwrap_or(true)
-        }
-        syn::Meta::List(list) if list.path.is_ident("any") => punctuated_cfg_metas(&list.tokens)
-            .into_iter()
-            .any(|m| eval_cfg_meta(&m)),
-        syn::Meta::List(list) if list.path.is_ident("all") => {
-            let metas = punctuated_cfg_metas(&list.tokens);
-            !metas.is_empty() && metas.into_iter().all(|m| eval_cfg_meta(&m))
-        }
-        _ => true,
-    }
-}
-
-fn punctuated_cfg_metas(tokens: &proc_macro2::TokenStream) -> Vec<syn::Meta> {
-    use syn::parse::Parser;
-    use syn::punctuated::Punctuated;
-    Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated
-        .parse2(tokens.clone())
-        .map(|items| items.into_iter().collect())
-        .unwrap_or_default()
 }
 
 fn collect_test_fn_ids(items: &[Item], prefix: &str, out: &mut Vec<String>) {
@@ -145,7 +107,9 @@ pub fn impl_owner_name(ty: &syn::Type) -> Option<String> {
 #[must_use]
 pub fn rust_test_functions_in(parsed: &ParsedRustFile) -> Vec<String> {
     let mut out = Vec::new();
-    collect_test_fn_ids(&parsed.ast.items, "", &mut out);
+    if attrs_active_on_host(&parsed.ast.attrs) {
+        collect_test_fn_ids(&parsed.ast.items, "", &mut out);
+    }
     out
 }
 
@@ -244,6 +208,20 @@ mod tests {
             ast: syn::parse_file(src).unwrap(),
         };
         assert!(rust_test_functions_in(&parsed).is_empty());
+    }
+
+    #[test]
+    fn rust_test_functions_in_honors_file_level_cfg() {
+        let parsed = |src: &str| ParsedRustFile {
+            path: Path::new("tests/file_cfg.rs").to_path_buf(),
+            source: src.to_string(),
+            ast: syn::parse_file(src).unwrap(),
+        };
+        let test = "#[test]\nfn gated() {}\n";
+        let inactive = format!("#![cfg(target_os = \"no_such_os\")]\n{test}");
+        let active = format!("#![cfg(not(target_os = \"no_such_os\"))]\n{test}");
+        assert!(rust_test_functions_in(&parsed(&inactive)).is_empty());
+        assert_eq!(rust_test_functions_in(&parsed(&active)), ["gated"]);
     }
 
     #[test]
