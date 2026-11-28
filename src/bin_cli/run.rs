@@ -282,9 +282,10 @@ mod run_touch {
                 command: Commands::Viz {
                     out: viz_out.clone(),
                     paths: vec![".".to_string()],
-                    zoom: 1.0,
+                    zoom: None,
                     num_nodes: None,
                     level: None,
+                    focus: None,
                     ignore: Vec::new(),
                 },
             }),
@@ -336,9 +337,10 @@ mod run_touch {
             command: Commands::Viz {
                 out: out.clone(),
                 paths: vec![code_dir.display().to_string()],
-                zoom: 1.0,
+                zoom: None,
                 num_nodes: None,
                 level: None,
+                focus: None,
                 ignore: Vec::new(),
             },
         });

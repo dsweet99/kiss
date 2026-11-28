@@ -25,6 +25,8 @@ mod test_git;
 mod test_runner;
 mod viz;
 mod viz_coarsen;
+mod viz_facts;
+mod viz_focus;
 mod viz_model;
 mod viz_render;
 mod viz_summary;

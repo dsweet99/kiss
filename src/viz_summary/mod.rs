@@ -1,9 +1,67 @@
 use crate::viz_coarsen::{Clustering, identity};
+use crate::viz_focus::Boundary;
 use crate::viz_model::VizGraph;
 use crate::viz_render::write_mermaid_body;
 use std::io::Write;
 
 mod analysis;
+mod boundary;
+mod groups;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grouping {
+    Level(usize),
+    Auto { max_groups: usize },
+}
+
+pub struct SummaryInfo<'a> {
+    pub grouping: Grouping,
+    pub max_groups: Option<usize>,
+    pub boundary: Option<&'a Boundary>,
+}
+
+impl SummaryInfo<'_> {
+    #[cfg(test)]
+    #[must_use]
+    pub fn level(level: usize) -> Self {
+        SummaryInfo {
+            grouping: Grouping::Level(level),
+            max_groups: None,
+            boundary: None,
+        }
+    }
+
+    fn title(&self) -> String {
+        let scope = self
+            .boundary
+            .map(|b| format!(" of `{}`", b.label))
+            .unwrap_or_default();
+        match self.grouping {
+            Grouping::Level(level) => format!("# Architecture summary{scope} (level {level})"),
+            Grouping::Auto { .. } => format!("# Architecture summary{scope}"),
+        }
+    }
+
+    fn grouping_sentence(&self) -> String {
+        let cap = |n: usize| {
+            format!(
+                " If that gives more than {n} groups, the largest are kept and the rest are listed together as \"other modules\"."
+            )
+        };
+        match self.grouping {
+            Grouping::Level(level) => format!(
+                "Modules are grouped by the first {level} segment(s) of their module path.{}",
+                self.max_groups.map(cap).unwrap_or_default()
+            ),
+            Grouping::Auto { max_groups } => format!(
+                "Modules are grouped by crate or package, then by directory: the largest group is split \
+                 until there are at least {} groups.{}",
+                crate::viz_coarsen::AUTO_MIN_GROUPS.min(max_groups),
+                cap(max_groups)
+            ),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;
@@ -23,17 +81,17 @@ fn write_overview(
     out: &mut dyn Write,
     g: &VizGraph,
     c: &Clustering,
-    level: usize,
+    info: &SummaryInfo<'_>,
     f: &analysis::Facts,
 ) -> std::io::Result<()> {
     let module_edges: usize = c.edges.values().map(Vec::len).sum();
     let in_cycles: usize = f.cycles.iter().map(Vec::len).sum();
-    writeln!(out, "# Architecture summary (level {level})")?;
+    writeln!(out, "{}", info.title())?;
     writeln!(out)?;
     writeln!(
         out,
-        "Modules are grouped by the first {level} segment(s) of their module path. \
-         `A → B (n)` means that n module dependencies run from group A to group B."
+        "{} `A → B (n)` means that n module dependencies run from group A to group B.",
+        info.grouping_sentence()
     )?;
     writeln!(out)?;
     writeln!(
@@ -171,10 +229,15 @@ pub fn write_summary(
     out: &mut dyn Write,
     g: &VizGraph,
     c: &Clustering,
-    level: usize,
+    info: &SummaryInfo<'_>,
 ) -> std::io::Result<()> {
     let f = analysis::facts(c);
-    write_overview(out, g, c, level, &f)?;
+    write_overview(out, g, c, info, &f)?;
+    if let Some(b) = info.boundary {
+        boundary::write_boundary(out, b)?;
+    }
+    groups::write_groups(out, g, c)?;
+    groups::write_start_reading(out, g)?;
     write_cycles(out, c, &f)?;
     write_breaks(out, g, c, &f)?;
     write_layers(out, c, &f)?;

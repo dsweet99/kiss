@@ -207,6 +207,15 @@ pub(crate) fn parse_classified(
     Ok((py_parsed, rs_parsed, roles))
 }
 
+pub(crate) fn parse_rs_classified_skipping_missing(
+    rs_files: &[PathBuf],
+) -> Result<(Vec<ParsedRustFile>, SourceRoleIndex, Vec<PathBuf>), RoleBuildError> {
+    let parsed = parse_rs_files(rs_files)?;
+    let refs: Vec<&ParsedRustFile> = parsed.iter().collect();
+    let (roles, missing) = kiss::code_roles::classify_rust_skipping_missing(&refs, rs_files)?;
+    Ok((parsed, roles, missing))
+}
+
 pub(crate) fn analyze_py_parsed(
     parsed: &[ParsedFile],
     config: &Config,

@@ -91,24 +91,29 @@ pub enum Commands {
         #[arg(
             long,
             value_name = "Z",
-            default_value = "1.0",
-            help = "Fraction of modules to keep as graph nodes (0.0-1.0)"
+            help = "Fraction of modules to keep as graph nodes (0.0-1.0); default 1.0, except that .md output defaults to an automatically grouped summary"
         )]
-        zoom: f64,
+        zoom: Option<f64>,
         #[arg(
             long,
             value_name = "N",
             conflicts_with = "zoom",
-            help = "Target number of graph nodes"
+            help = "Target number of graph nodes; for .md output, the maximum number of groups in the summary"
         )]
         num_nodes: Option<usize>,
         #[arg(
             long,
             value_name = "N",
-            conflicts_with_all = ["zoom", "num_nodes"],
+            conflicts_with = "zoom",
             help = "Group modules by the first N segments of their module path; .md output becomes an architecture summary"
         )]
         level: Option<usize>,
+        #[arg(
+            long,
+            value_name = "GROUP",
+            help = "Show only the modules under this module path (e.g. test_runner or ennbo.o1); .md output adds the group's boundary"
+        )]
+        focus: Option<String>,
         #[arg(long, value_name = "PREFIX", help = "Path prefix to exclude")]
         ignore: Vec<String>,
     },

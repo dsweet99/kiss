@@ -5,7 +5,7 @@ use crate::bin_cli::stats::{RunStatsArgs, run_stats};
 use crate::bin_cli::test_cmd::run_test_command;
 use crate::bin_cli::util;
 use crate::rules::run_rules;
-use crate::viz::{VizCoarsen, run_viz};
+use crate::viz::{VizRequest, VizSelection, run_viz};
 
 use super::options::{
     CheckDispatchOptions, DryDispatchOptions, RulesDispatchOptions, StatsDispatchOptions,
@@ -74,17 +74,20 @@ pub(in crate::bin_cli::dispatch) fn dispatch_rules(o: RulesDispatchOptions<'_>) 
 pub(in crate::bin_cli::dispatch) fn dispatch_viz(o: VizDispatchOptions) -> i32 {
     let ignore = util::merge_check_ignore_prefixes(&o.ignore);
     util::validate_paths(&o.paths);
-    let coarsen = match (o.level, o.num_nodes) {
-        (Some(level), _) => VizCoarsen::Level(level),
-        (None, Some(n)) => VizCoarsen::NumNodes(n),
-        (None, None) => VizCoarsen::Zoom(o.zoom),
+    let request = VizRequest {
+        selection: VizSelection {
+            zoom: o.zoom,
+            num_nodes: o.num_nodes,
+            level: o.level,
+        },
+        focus: o.focus.as_deref(),
     };
     if let Err(e) = run_viz(
         &o.out,
         &o.paths,
         o.lang,
         &ignore,
-        coarsen,
+        &request,
         o.language_tables,
     ) {
         eprint_viz_error(&e);
@@ -146,9 +149,10 @@ mod viz_error_tests {
             lang: None,
             out: tmp.path().join("g.mmd"),
             paths: vec![tmp.path().to_string_lossy().into_owned()],
-            zoom: 1.0,
+            zoom: None,
             num_nodes: None,
             level: None,
+            focus: None,
             ignore: vec![],
             language_tables: kiss::LanguageTablesPresent::none(),
         });
@@ -158,9 +162,10 @@ mod viz_error_tests {
             lang: None,
             out: PathBuf::from("g.mmd"),
             paths: vec![empty.path().to_string_lossy().into_owned()],
-            zoom: 1.0,
+            zoom: None,
             num_nodes: None,
             level: None,
+            focus: None,
             ignore: vec![],
             language_tables: kiss::LanguageTablesPresent::both(),
         });

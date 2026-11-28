@@ -23,7 +23,7 @@ mod span;
 pub(crate) mod sweep;
 mod types;
 
-pub use build::build_source_role_index;
+pub use build::{build_source_role_index, classify_rust_skipping_missing};
 pub(crate) use cfg_pred::{AtomInterner, CfgPred};
 pub use error::RoleBuildError;
 pub use fingerprint::{

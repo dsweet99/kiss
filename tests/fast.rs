@@ -70,3 +70,5 @@ mod stress_break_kiss;
 mod stress_break_kiss_2;
 #[path = "fast/top_level_cycle_metric.rs"]
 mod top_level_cycle_metric;
+#[path = "fast/workspace_crate_names.rs"]
+mod workspace_crate_names;

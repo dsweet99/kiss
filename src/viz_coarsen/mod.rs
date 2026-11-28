@@ -3,8 +3,10 @@ use petgraph::algo::tarjan_scc;
 use petgraph::graph::{DiGraph, NodeIndex};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod auto;
 mod tree;
 
+pub use auto::{AUTO_MAX_GROUPS, AUTO_MIN_GROUPS, auto_groups, by_level_capped};
 pub use tree::to_target;
 
 #[cfg(test)]
@@ -32,7 +34,7 @@ pub(crate) fn key_title(g: &VizGraph, key: &[String]) -> String {
     }
     let rest = key[g.lang_depth.min(key.len())..].join(".");
     match (g.lang_depth, rest.is_empty(), g.tagged) {
-        (0, _, _) | (_, false, false) => rest,
+        (0, _, _) | (_, false, false) => format!("{}{rest}", g.title_prefix),
         (_, true, _) => key[0].clone(),
         (_, false, true) => format!("{}:{rest}", key[0]),
     }

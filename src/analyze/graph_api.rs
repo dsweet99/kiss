@@ -46,16 +46,39 @@ fn graph_io_error(err: kiss::RoleBuildError) -> std::io::Error {
     std::io::Error::other(err.to_string())
 }
 
+#[cfg(test)]
 pub fn build_py_graph_from_files(py_files: &[PathBuf]) -> std::io::Result<DependencyGraph> {
-    let (parsed, _rs, roles) =
-        crate::analyze_parse::parse_classified(py_files, &[]).map_err(graph_io_error)?;
-    Ok(build_py_graph(&parsed, &roles).unwrap_or_default())
+    build_py_graph_with_parsed(py_files).map(|(graph, _)| graph)
 }
 
+pub fn build_py_graph_with_parsed(
+    py_files: &[PathBuf],
+) -> std::io::Result<(DependencyGraph, Vec<ParsedFile>)> {
+    let (parsed, _rs, roles) =
+        crate::analyze_parse::parse_classified(py_files, &[]).map_err(graph_io_error)?;
+    let graph = build_py_graph(&parsed, &roles).unwrap_or_default();
+    Ok((graph, parsed))
+}
+
+#[cfg(test)]
 pub fn build_rs_graph_from_files(rs_files: &[PathBuf]) -> std::io::Result<DependencyGraph> {
-    let (_py, parsed, roles) =
-        crate::analyze_parse::parse_classified(&[], rs_files).map_err(graph_io_error)?;
-    Ok(build_rs_graph(&parsed, &roles).unwrap_or_default())
+    build_rs_graph_with_parsed(rs_files).map(|(graph, _)| graph)
+}
+
+pub fn build_rs_graph_with_parsed(
+    rs_files: &[PathBuf],
+) -> std::io::Result<(DependencyGraph, Vec<ParsedRustFile>)> {
+    let (parsed, roles, missing) =
+        crate::analyze_parse::parse_rs_classified_skipping_missing(rs_files)
+            .map_err(graph_io_error)?;
+    for path in &missing {
+        eprintln!(
+            "Warning: skipped missing module file {}; dependencies through it are not shown.",
+            path.display()
+        );
+    }
+    let graph = build_rs_graph(&parsed, &roles).unwrap_or_default();
+    Ok((graph, parsed))
 }
 
 pub(crate) fn build_py_graph(
@@ -211,6 +234,21 @@ mod parse_fail_closed {
         std::fs::write(&ok_rs, "pub fn ok() {}\n").unwrap();
         std::fs::write(&bad_rs, "fn (\n").unwrap();
         assert!(build_rs_graph_from_files(&[ok_rs, bad_rs]).is_err());
+    }
+
+    #[test]
+    fn rust_graph_builder_skips_missing_path_module() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("lib.rs");
+        let a = tmp.path().join("a.rs");
+        std::fs::write(&lib, "#[path = \"gone.rs\"]\nmod gone;\nmod a;\npub fn f() { a::g() }\n").unwrap();
+        std::fs::write(&a, "pub fn g() {}\n").unwrap();
+        let graph = build_rs_graph_from_files(&[lib, a]).unwrap();
+        assert!(
+            graph.nodes.keys().any(|k| k.ends_with(".a")),
+            "{:?}",
+            graph.nodes.keys()
+        );
     }
 }
 

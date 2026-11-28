@@ -30,9 +30,11 @@ pub use focus::{
 };
 #[allow(unused_imports)]
 pub use graph_api::{
-    AnalyzeGraphsIn, GraphConfigs, analyze_graphs, build_graphs, build_py_graph_from_files,
-    build_rs_graph_from_files, graph_for_path,
+    AnalyzeGraphsIn, GraphConfigs, analyze_graphs, build_graphs, build_py_graph_with_parsed,
+    build_rs_graph_with_parsed, graph_for_path,
 };
+#[cfg(test)]
+pub use graph_api::{build_py_graph_from_files, build_rs_graph_from_files};
 #[allow(unused_imports)]
 pub use options::{AnalyzeOptions, AnalyzeResult};
 pub(crate) use orphan_unit_gate::collect_orphan_unit_violations;

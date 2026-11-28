@@ -1,20 +1,7 @@
 use super::*;
-use crate::viz_model::VizNode;
 
 fn toy(names: &[&str], edges: &[(usize, usize)]) -> VizGraph {
-    VizGraph {
-        nodes: names
-            .iter()
-            .map(|n| VizNode {
-                name: (*n).to_string(),
-                segs: n.split('.').map(str::to_string).collect(),
-                path: None,
-            })
-            .collect(),
-        edges: edges.iter().copied().collect(),
-        lang_depth: 0,
-        tagged: false,
-    }
+    crate::viz_model::toy_graph(names, edges)
 }
 
 fn weights(c: &Clustering) -> Vec<(String, String, usize)> {
@@ -114,4 +101,82 @@ fn cycle_edges_are_the_edges_inside_strong_components() {
         BTreeSet::from([(0, 1), (1, 0)])
     );
     assert!(cycle_edges(3, [(0, 1)].iter()).is_empty());
+}
+
+fn flat(n: usize) -> VizGraph {
+    let names: Vec<String> = (0..n).map(|i| format!("m{i:02}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    toy(&refs, &[])
+}
+
+#[test]
+fn auto_groups_caps_a_flat_directory_with_an_other_group() {
+    let g = flat(40);
+    let c = auto_groups(&g, 25);
+    assert_eq!(c.titles.len(), 25);
+    assert_eq!(c.titles.last().map(String::as_str), Some("other modules"));
+    assert_eq!(c.members.last().map(Vec::len), Some(16));
+    assert_eq!(c.members.iter().map(Vec::len).sum::<usize>(), 40);
+}
+
+#[test]
+fn auto_groups_descends_until_enough_groups() {
+    let g = toy(
+        &[
+            "pkg.a.x", "pkg.a.y", "pkg.b.x", "pkg.b.y", "pkg.c.x", "pkg.c.y", "pkg.d.x", "pkg.d.y",
+            "pkg.e", "pkg.f.x", "pkg.f.y", "pkg.f.z",
+        ],
+        &[],
+    );
+    let c = auto_groups(&g, 25);
+    assert_eq!(
+        c.titles,
+        ["pkg.a", "pkg.b", "pkg.c", "pkg.d", "pkg.e", "pkg.f.x", "pkg.f.y", "pkg.f.z"]
+    );
+}
+
+#[test]
+fn auto_groups_caps_inside_the_split_group_only() {
+    let mut names: Vec<String> = vec!["small.a".into(), "small.b".into()];
+    names.extend((0..30).map(|i| format!("big.m{i:02}")));
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let c = auto_groups(&toy(&refs, &[]), 10);
+    assert_eq!(c.titles.len(), 10);
+    assert!(c.titles.contains(&"small".to_string()), "{:?}", c.titles);
+    assert!(c.titles.contains(&"big (other modules)".to_string()), "{:?}", c.titles);
+}
+
+#[test]
+fn by_level_capped_keeps_largest_groups() {
+    let g = toy(&["a.x", "a.y", "a.z", "b.x", "b.y", "c", "d"], &[(5, 0), (6, 3)]);
+    let c = by_level_capped(&g, 1, 3);
+    assert_eq!(c.titles, ["a", "b", "other modules"]);
+    assert_eq!(c.members[2], vec![5, 6]);
+    assert_eq!(c.edges.len(), 2);
+}
+
+#[test]
+fn auto_groups_splits_comparable_groups_before_shattering_the_largest() {
+    let mut names: Vec<String> = (0..30).map(|i| format!("big.m{i:02}")).collect();
+    names.extend((0..4).flat_map(|d| (0..2).map(move |i| format!("mid.d{d}.m{i}"))));
+    names.push("tiny.a".into());
+    names.push("tiny.b".into());
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let c = auto_groups(&toy(&refs, &[]), 10);
+    assert!(c.titles.contains(&"mid.d0".to_string()), "{:?}", c.titles);
+    assert!(c.titles.contains(&"tiny".to_string()), "{:?}", c.titles);
+    assert!(c.titles.contains(&"big (other modules)".to_string()), "{:?}", c.titles);
+}
+
+#[test]
+fn capped_split_keeps_the_modules_with_the_most_lines() {
+    let mut g = flat(4);
+    for (i, node) in g.nodes.iter_mut().enumerate() {
+        node.facts = Some(crate::viz_facts::FileFacts {
+            lines: [5, 50, 1, 20][i],
+            ..Default::default()
+        });
+    }
+    let c = auto_groups(&g, 3);
+    assert_eq!(c.titles, ["m01", "m03", "other modules"]);
 }

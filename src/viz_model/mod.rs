@@ -1,3 +1,4 @@
+use crate::viz_facts::FileFacts;
 use kiss::DependencyGraph;
 use petgraph::visit::EdgeRef;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,7 @@ pub struct VizNode {
     pub name: String,
     pub segs: Vec<String>,
     pub path: Option<String>,
+    pub facts: Option<FileFacts>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -19,6 +21,32 @@ pub struct VizGraph {
     pub edges: BTreeSet<(usize, usize)>,
     pub lang_depth: usize,
     pub tagged: bool,
+    pub title_prefix: String,
+}
+
+impl VizGraph {
+    pub fn attach_facts(&mut self, facts: &std::collections::HashMap<String, FileFacts>) {
+        for node in &mut self.nodes {
+            node.facts = node.path.as_ref().and_then(|p| facts.get(p)).cloned();
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn toy_graph(names: &[&str], edges: &[(usize, usize)]) -> VizGraph {
+    VizGraph {
+        nodes: names
+            .iter()
+            .map(|n| VizNode {
+                name: (*n).to_string(),
+                segs: n.split('.').map(str::to_string).collect(),
+                path: None,
+                facts: None,
+            })
+            .collect(),
+        edges: edges.iter().copied().collect(),
+        ..VizGraph::default()
+    }
 }
 
 pub struct LangGraph<'a> {
@@ -100,7 +128,7 @@ fn name_segments(tag: Option<&str>, name: &str) -> Vec<String> {
         .collect()
 }
 
-fn display_path(path: &Path, cwd: &Path) -> String {
+pub(crate) fn display_path(path: &Path, cwd: &Path) -> String {
     path.strip_prefix(cwd).unwrap_or(path).display().to_string()
 }
 
@@ -150,6 +178,7 @@ pub fn build_viz_graph(graphs: &[LangGraph<'_>], cwd: &Path) -> VizGraph {
                 name,
                 segs: name_segments(tag, display),
                 path: lg.graph.paths.get(raw).map(|p| display_path(p, cwd)),
+                facts: None,
             };
             nodes.push((node, (gi, raw.clone())));
         }
@@ -183,5 +212,6 @@ fn finish_graph(
         edges,
         lang_depth,
         tagged,
+        title_prefix: String::new(),
     }
 }

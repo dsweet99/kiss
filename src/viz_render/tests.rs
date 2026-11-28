@@ -7,6 +7,7 @@ fn toy() -> VizGraph {
         name: name.to_string(),
         segs: name.split('.').map(str::to_string).collect(),
         path: path.map(str::to_string),
+        facts: None,
     };
     VizGraph {
         nodes: vec![
@@ -16,8 +17,7 @@ fn toy() -> VizGraph {
             node("q\"t", None),
         ],
         edges: [(0, 2), (1, 2), (2, 0)].into_iter().collect(),
-        lang_depth: 0,
-        tagged: false,
+        ..VizGraph::default()
     }
 }
 

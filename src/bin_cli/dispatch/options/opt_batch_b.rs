@@ -25,9 +25,10 @@ pub(crate) struct VizDispatchOptions {
     pub lang: Option<Language>,
     pub out: PathBuf,
     pub paths: Vec<String>,
-    pub zoom: f64,
+    pub zoom: Option<f64>,
     pub num_nodes: Option<usize>,
     pub level: Option<usize>,
+    pub focus: Option<String>,
     pub ignore: Vec<String>,
     pub language_tables: kiss::LanguageTablesPresent,
 }
@@ -60,9 +61,10 @@ mod touch_witness {
                 lang: None,
                 out: PathBuf::from("out"),
                 paths: vec![],
-                zoom: 1.0,
+                zoom: None,
                 num_nodes: None,
                 level: None,
+                focus: None,
                 ignore: vec![],
                 language_tables: kiss::LanguageTablesPresent::both(),
             }

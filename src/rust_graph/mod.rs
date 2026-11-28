@@ -9,6 +9,7 @@ mod include_graph;
 mod include_owners;
 mod logical_names;
 mod module_bindings;
+mod packages;
 mod path_refs;
 mod resolve;
 mod use_binds;
@@ -68,81 +69,133 @@ pub(crate) fn context_graph_from_imports(
 ) -> ContextDependencyGraph {
     let mut ctx = ContextDependencyGraph::empty();
     ctx.use_reference_cycles();
-    let owners = include_owners::include_owners(files);
-    let named = include_owners::module_view(files, &owners);
-    let mut internal_modules = HashSet::new();
-    let mut bare_to_qualified: HashMap<String, Vec<String>> = HashMap::new();
-    for (path, _) in files {
-        let key = crate::rust_include::canonical_path(path);
-        if let Some(owner) = owners.get(&key) {
-            let module = qualified_rust_module_name(&owner.file);
-            crate::graph::alias_path_to_module(&mut ctx, key, &qualify_owner(&module, &owner.suffix));
-            continue;
+    let packages = packages::partition_by_package(files);
+    let indexes: Vec<ModuleIndex> = packages
+        .iter()
+        .map(|package| ModuleIndex::register(&mut ctx, &package.files, roles, &package.prefix))
+        .collect();
+    let crates = CrateTable::new(&indexes);
+    for (package, index) in packages.iter().zip(&indexes) {
+        for ((path, _), (module_path, imports)) in package.files.iter().zip(&index.named) {
+            OriginEnv {
+                ctx: &mut ctx,
+                path,
+                node_path: crate::rust_include::canonical_path(module_path),
+                module_name: qualified_rust_module_name(module_path),
+                roles,
+                index,
+                crates: &crates,
+            }
+            .add_imports(imports);
         }
-        register_module_path(
-            &mut ctx,
-            path,
-            roles,
-            &mut internal_modules,
-            &mut bare_to_qualified,
-        );
-    }
-    let logical = logical_names::logical_module_names(&named);
-    let bindings = logical_names::module_bindings(&named, &logical.by_node);
-    let mut logical_modules: HashSet<String> = logical.to_node.keys().cloned().collect();
-    logical_modules.extend(bindings.keys().cloned());
-    let crate_names = logical_names::lib_crate_names(files);
-    let index = ModuleIndex {
-        internal_modules: &internal_modules,
-        bare_to_qualified: &bare_to_qualified,
-        bindings: &bindings,
-        logical: &logical,
-        logical_modules: &logical_modules,
-        crate_names: &crate_names,
-        owners: &owners,
-    };
-    for ((path, _), (module_path, imports)) in files.iter().zip(&named) {
-        OriginEnv {
-            ctx: &mut ctx,
-            path,
-            node_path: crate::rust_include::canonical_path(module_path),
-            module_name: qualified_rust_module_name(module_path),
-            roles,
-            index: &index,
-        }
-        .add_imports(imports);
     }
     ctx
 }
 
-struct ModuleIndex<'a> {
-    internal_modules: &'a HashSet<String>,
-    bare_to_qualified: &'a HashMap<String, Vec<String>>,
-    bindings: &'a module_bindings::ModuleBindings,
-    logical: &'a logical_names::LogicalNames,
-    logical_modules: &'a HashSet<String>,
-    crate_names: &'a HashSet<String>,
-    owners: &'a include_owners::IncludeOwners,
+struct ModuleIndex {
+    prefix: String,
+    named: Vec<(PathBuf, RustImports)>,
+    internal_modules: HashSet<String>,
+    bare_to_qualified: HashMap<String, Vec<String>>,
+    bindings: module_bindings::ModuleBindings,
+    logical: logical_names::LogicalNames,
+    logical_modules: HashSet<String>,
+    crate_names: HashSet<String>,
+    owners: include_owners::IncludeOwners,
 }
 
-fn register_module_path(
-    ctx: &mut ContextDependencyGraph,
-    path: &Path,
-    roles: &SourceRoleIndex,
-    internal_modules: &mut HashSet<String>,
-    bare_to_qualified: &mut HashMap<String, Vec<String>>,
-) {
-    let qualified = qualified_rust_module_name(path);
-    let bare = path.file_stem().map_or_else(
-        || String::from("unknown"),
-        |s| s.to_string_lossy().into_owned(),
-    );
-    internal_modules.insert(qualified.clone());
-    bare_to_qualified
-        .entry(bare)
-        .or_default()
-        .push(qualified.clone());
-    ctx.register_module(&qualified, crate::rust_include::canonical_path(path), roles);
+impl ModuleIndex {
+    fn register(
+        ctx: &mut ContextDependencyGraph,
+        files: &[(PathBuf, RustImports)],
+        roles: &SourceRoleIndex,
+        prefix: &str,
+    ) -> Self {
+        let owners = include_owners::include_owners(files);
+        let named = include_owners::module_view(files, &owners);
+        let mut internal_modules = HashSet::new();
+        let mut bare_to_qualified: HashMap<String, Vec<String>> = HashMap::new();
+        for (path, _) in files {
+            let key = crate::rust_include::canonical_path(path);
+            if let Some(owner) = owners.get(&key) {
+                let module = qualified_rust_module_name(&owner.file);
+                let name = format!("{prefix}{}", qualify_owner(&module, &owner.suffix));
+                crate::graph::alias_path_to_module(ctx, key, &name);
+                continue;
+            }
+            let qualified = qualified_rust_module_name(path);
+            let bare = path.file_stem().map_or_else(
+                || String::from("unknown"),
+                |s| s.to_string_lossy().into_owned(),
+            );
+            internal_modules.insert(qualified.clone());
+            bare_to_qualified
+                .entry(bare)
+                .or_default()
+                .push(qualified.clone());
+            ctx.register_module(&format!("{prefix}{qualified}"), key, roles);
+        }
+        let logical = logical_names::logical_module_names(&named);
+        let bindings = logical_names::module_bindings(&named, &logical.by_node);
+        let mut logical_modules: HashSet<String> = logical.to_node.keys().cloned().collect();
+        logical_modules.extend(bindings.keys().cloned());
+        Self {
+            prefix: prefix.to_string(),
+            crate_names: logical_names::lib_crate_names(files),
+            named,
+            internal_modules,
+            bare_to_qualified,
+            bindings,
+            logical,
+            logical_modules,
+            owners,
+        }
+    }
+
+    fn resolver(&self) -> resolve::PathResolver<'_> {
+        resolve::PathResolver {
+            internal_modules: &self.logical_modules,
+            bindings: &self.bindings,
+            to_node: &self.logical.to_node,
+            crate_names: &self.crate_names,
+        }
+    }
+
+    fn node(&self, local: &str) -> String {
+        format!("{}{local}", self.prefix)
+    }
+}
+
+struct CrateTable<'a> {
+    by_crate: HashMap<&'a str, &'a ModuleIndex>,
+}
+
+impl<'a> CrateTable<'a> {
+    fn new(indexes: &'a [ModuleIndex]) -> Self {
+        let mut by_crate = HashMap::new();
+        if indexes.len() > 1 {
+            for index in indexes {
+                for name in &index.crate_names {
+                    by_crate.insert(name.as_str(), index);
+                }
+            }
+        }
+        Self { by_crate }
+    }
+
+    fn resolve_external(&self, own: &ModuleIndex, segments: &[String]) -> Option<String> {
+        let (first, rest) = segments.split_first()?;
+        if own.crate_names.contains(first) {
+            return None;
+        }
+        let target = self.by_crate.get(first.as_str())?;
+        let mut absolute = vec!["crate".to_string()];
+        absolute.extend(rest.iter().cloned());
+        target
+            .resolver()
+            .resolve("", "", &absolute)
+            .map(|local| target.node(&local))
+    }
 }
 
 struct OriginEnv<'a> {
@@ -151,7 +204,8 @@ struct OriginEnv<'a> {
     node_path: PathBuf,
     module_name: String,
     roles: &'a SourceRoleIndex,
-    index: &'a ModuleIndex<'a>,
+    index: &'a ModuleIndex,
+    crates: &'a CrateTable<'a>,
 }
 
 impl OriginEnv<'_> {
@@ -192,7 +246,7 @@ impl OriginEnv<'_> {
             }
             let expected = resolve::qualify_child_module(&from, child);
             if self.index.internal_modules.contains(&expected) {
-                self.edge(&from, &expected, *span);
+                self.edge(&from, &self.index.node(&expected), *span);
             } else {
                 self.emit_resolved(&from, child, *span);
             }
@@ -208,12 +262,13 @@ impl OriginEnv<'_> {
 
     fn paths(&mut self, path_spans: &[path_refs::PathRef]) {
         for (suffix, segments, span) in path_spans {
-            let resolver = resolve::PathResolver {
-                internal_modules: self.index.logical_modules,
-                bindings: self.index.bindings,
-                to_node: &self.index.logical.to_node,
-                crate_names: self.index.crate_names,
-            };
+            if let Some(target) = self.crates.resolve_external(self.index, segments) {
+                let from = qualify_owner(&self.module_name, suffix);
+                self.ensure(&from, *span);
+                self.reference(&from, &target, *span);
+                continue;
+            }
+            let resolver = self.index.resolver();
             let logical_name = self
                 .index
                 .logical
@@ -223,7 +278,7 @@ impl OriginEnv<'_> {
             if let Some(target) = resolver.resolve(logical_name, suffix, segments) {
                 let from = qualify_owner(&self.module_name, suffix);
                 self.ensure(&from, *span);
-                self.reference(&from, &target, *span);
+                self.reference(&from, &self.index.node(&target), *span);
             }
         }
     }
@@ -233,22 +288,22 @@ impl OriginEnv<'_> {
         for target in resolve::resolve_import_targets(
             import,
             &self.module_name,
-            self.index.internal_modules,
-            self.index.bare_to_qualified,
+            &self.index.internal_modules,
+            &self.index.bare_to_qualified,
         ) {
-            self.edge(from, &target, span);
+            self.edge(from, &self.index.node(&target), span);
         }
     }
 
     fn ensure(&mut self, from: &str, span: SourceSpan) {
         let contexts = contexts_for_span(self.roles, self.path, span);
         self.ctx
-            .ensure_named_node(from, self.node_path.clone(), contexts);
+            .ensure_named_node(&self.index.node(from), self.node_path.clone(), contexts);
     }
 
     fn reference(&mut self, from: &str, to: &str, span: SourceSpan) {
         self.ctx.record_reference(
-            from,
+            &self.index.node(from),
             to,
             EdgeOrigin {
                 source_span: span,
@@ -259,7 +314,7 @@ impl OriginEnv<'_> {
 
     fn edge(&mut self, from: &str, to: &str, span: SourceSpan) {
         self.ctx.record_origin(
-            from,
+            &self.index.node(from),
             to,
             EdgeOrigin {
                 source_span: span,

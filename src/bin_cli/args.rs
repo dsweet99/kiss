@@ -12,8 +12,10 @@ Examples:
   kiss check . src/module/        Check one module against the full codebase
   kiss test                       Run tests and enforce test gates
   kiss check --lang rust src/     Analyze only Rust files in src/
-  kiss viz graph.md               Write a Mermaid dependency graph
+  kiss viz summary.md             Summarize the architecture: groups, entry points, cycles, layers
+  kiss viz summary.md --focus X   Summarize the inside of group X and its boundary
   kiss viz summary.md --level 1   Summarize cycles and layers between top-level modules
+  kiss viz graph.md --zoom 1      Write a Mermaid dependency graph of every module
   kiss viz graph.txt              Write the graph as an adjacency list for agents
 ";
 

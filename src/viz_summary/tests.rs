@@ -1,21 +1,8 @@
 use super::*;
 use crate::viz_coarsen::by_level;
-use crate::viz_model::VizNode;
 
 fn toy(names: &[&str], edges: &[(usize, usize)]) -> VizGraph {
-    VizGraph {
-        nodes: names
-            .iter()
-            .map(|n| VizNode {
-                name: (*n).to_string(),
-                segs: n.split('.').map(str::to_string).collect(),
-                path: None,
-            })
-            .collect(),
-        edges: edges.iter().copied().collect(),
-        lang_depth: 0,
-        tagged: false,
-    }
+    crate::viz_model::toy_graph(names, edges)
 }
 
 fn cyclic() -> VizGraph {
@@ -27,7 +14,7 @@ fn cyclic() -> VizGraph {
 
 fn summary(g: &VizGraph, level: usize) -> String {
     let mut out = Vec::new();
-    write_summary(&mut out, g, &by_level(g, level), level).unwrap();
+    write_summary(&mut out, g, &by_level(g, level), &SummaryInfo::level(level)).unwrap();
     String::from_utf8(out).unwrap()
 }
 
@@ -129,4 +116,50 @@ fn long_underlying_edge_lists_are_truncated() {
     many.extend((0..7).map(|i| (i, 8)));
     let md = summary(&toy(&refs, &many), 1);
     assert!(md.contains(", +2 more"), "{md}");
+}
+
+#[test]
+fn summary_lists_groups_and_where_to_start() {
+    let md = summary(&cyclic(), 1);
+    assert!(md.contains("## Groups\n"), "{md}");
+    assert!(
+        md.contains("| `core` | 3 | 0 | 0 | 0 |  | `a` (2), `b` (1), `c` (1) |  |  |"),
+        "{md}"
+    );
+    assert!(md.contains("## Where to start reading\n"), "{md}");
+    assert!(md.contains("- `util`: used by 2 modules."), "{md}");
+    assert!(md.contains("- `app.cli`: used by 1 module."), "{md}");
+}
+
+#[test]
+fn focused_summary_reports_its_boundary() {
+    let g = cyclic();
+    let focused = crate::viz_focus::focus(&g, "core").unwrap();
+    let info = SummaryInfo {
+        grouping: Grouping::Auto { max_groups: 25 },
+        max_groups: None,
+        boundary: Some(&focused.boundary),
+    };
+    let c = crate::viz_coarsen::auto_groups(&focused.graph, 25);
+    let mut out = Vec::new();
+    write_summary(&mut out, &focused.graph, &c, &info).unwrap();
+    let md = String::from_utf8(out).unwrap();
+    assert!(md.starts_with("# Architecture summary of `core`\n"), "{md}");
+    assert!(md.contains("### Outside groups that use `core`"), "{md}");
+    assert!(md.contains("| `app` | 4 | `core.a` (2), `core.b` (1), `core.c` (1) |"), "{md}");
+    assert!(md.contains("| `util` | 2 | `util` (2) |"), "{md}");
+}
+
+#[test]
+fn long_boundary_tables_are_truncated() {
+    let mut names: Vec<String> = vec!["hub".to_string()];
+    names.extend((0..12).map(|i| format!("out{i:02}")));
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let edges: Vec<(usize, usize)> = (1..13).map(|i| (i, 0)).collect();
+    let g = toy(&refs, &edges);
+    let focused = crate::viz_focus::focus(&g, "hub").unwrap();
+    let mut out = Vec::new();
+    boundary::write_boundary(&mut out, &focused.boundary).unwrap();
+    let md = String::from_utf8(out).unwrap();
+    assert!(md.contains("2 more outside groups account for 2 module dependencies."), "{md}");
 }

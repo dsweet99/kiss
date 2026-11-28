@@ -95,17 +95,7 @@ fn lib_name_for_root(lib_rs: &Path) -> Option<String> {
         .ancestors()
         .map(|dir| dir.join("Cargo.toml"))
         .find(|candidate| candidate.is_file())?;
-    let parsed: toml::Table = std::fs::read_to_string(manifest).ok()?.parse().ok()?;
-    let from = |section: &str| {
-        parsed
-            .get(section)
-            .and_then(|table| table.get("name"))
-            .and_then(toml::Value::as_str)
-            .map(str::to_string)
-    };
-    from("lib")
-        .or_else(|| from("package"))
-        .map(|name| name.replace('-', "_"))
+    super::packages::crate_name_from_manifest(&manifest)
 }
 
 fn child_logical_name(parent: &str, suffix: &str, child: &str) -> String {

@@ -32,15 +32,25 @@ fn render_str(g: &VizGraph, coarsen: VizCoarsen, format: VizFormat) -> String {
     String::from_utf8(render(g, coarsen, format).unwrap().0).unwrap()
 }
 
-fn run(out: &Path, paths: &[String], coarsen: VizCoarsen) -> std::io::Result<()> {
+fn run(out: &Path, paths: &[String], selection: VizSelection) -> std::io::Result<()> {
     run_viz(
         out,
         paths,
         None,
         &[],
-        coarsen,
+        &VizRequest {
+            selection,
+            focus: None,
+        },
         kiss::LanguageTablesPresent::both(),
     )
+}
+
+fn zoom(z: f64) -> VizSelection {
+    VizSelection {
+        zoom: Some(z),
+        ..VizSelection::default()
+    }
 }
 
 #[test]
@@ -91,7 +101,7 @@ fn missing_output_directory_is_reported_before_analysis() {
     let err = run(
         Path::new("/nonexistent-kiss-dir/x.md"),
         &paths,
-        VizCoarsen::Zoom(1.0),
+        zoom(1.0),
     )
     .unwrap_err();
     assert_eq!(err.kind(), ErrorKind::NotFound);
@@ -100,7 +110,7 @@ fn missing_output_directory_is_reported_before_analysis() {
 
 #[test]
 fn no_source_files_is_an_error() {
-    let err = run(Path::new("x.dot"), &[], VizCoarsen::Zoom(1.0)).unwrap_err();
+    let err = run(Path::new("x.dot"), &[], zoom(1.0)).unwrap_err();
     assert!(err.to_string().contains("No source files"));
 }
 
@@ -180,7 +190,68 @@ fn run_viz_writes_the_requested_file() {
         files[1].display().to_string(),
         files[2].display().to_string(),
     ];
-    run(&out, &paths, VizCoarsen::Zoom(1.0)).unwrap();
+    run(&out, &paths, zoom(1.0)).unwrap();
     let text = std::fs::read_to_string(&out).unwrap();
     assert!(text.starts_with("# kiss viz: 2 nodes, 2 edges"), "{text}");
+}
+
+#[test]
+fn selection_defaults_depend_on_the_output_format() {
+    let md = VizFormat::MarkdownMermaid;
+    let none = VizSelection::default();
+    assert_eq!(none.coarsen(md), VizCoarsen::Auto(AUTO_MAX_GROUPS));
+    assert_eq!(none.coarsen(VizFormat::Dot), VizCoarsen::Zoom(1.0));
+    let n = VizSelection {
+        num_nodes: Some(9),
+        ..VizSelection::default()
+    };
+    assert_eq!(n.coarsen(md), VizCoarsen::Auto(9));
+    assert_eq!(n.coarsen(VizFormat::Text), VizCoarsen::NumNodes(9));
+    let capped = VizSelection {
+        level: Some(2),
+        num_nodes: Some(7),
+        ..VizSelection::default()
+    };
+    assert_eq!(
+        capped.coarsen(VizFormat::Text),
+        VizCoarsen::LevelCapped {
+            level: 2,
+            max_groups: 7
+        }
+    );
+    assert_eq!(zoom(1.0).coarsen(md), VizCoarsen::Zoom(1.0));
+    assert!(validate_coarsen(VizCoarsen::Auto(0)).is_err());
+    assert!(
+        validate_coarsen(VizCoarsen::LevelCapped {
+            level: 0,
+            max_groups: 3
+        })
+        .is_err()
+    );
+}
+
+#[test]
+fn markdown_defaults_to_a_grouped_summary_and_focus_adds_a_boundary() {
+    let (tmp, files) = toy_cycle_crate();
+    let paths: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
+    let out = tmp.path().join("summary.md");
+    run(&out, &paths, VizSelection::default()).unwrap();
+    let md = std::fs::read_to_string(&out).unwrap();
+    assert!(md.starts_with("# Architecture summary\n"), "{md}");
+    assert!(md.contains("## Groups"), "{md}");
+    let request = VizRequest {
+        selection: VizSelection::default(),
+        focus: Some("a"),
+    };
+    run_viz(
+        &out,
+        &paths,
+        None,
+        &[],
+        &request,
+        kiss::LanguageTablesPresent::both(),
+    )
+    .unwrap();
+    let md = std::fs::read_to_string(&out).unwrap();
+    assert!(md.contains("## Boundary of `a`"), "{md}");
 }

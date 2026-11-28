@@ -70,9 +70,10 @@ fn call_handler_dispatchers(
         lang: None,
         out: out_dot,
         paths: vec![".".to_string()],
-        zoom: 1.0,
+        zoom: None,
         num_nodes: None,
         level: None,
+        focus: None,
         ignore: vec![],
         language_tables: kiss::LanguageTablesPresent::both(),
     });
