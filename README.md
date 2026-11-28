@@ -101,7 +101,7 @@ To visualize your code graph, try
 ```bash
 kiss viz graph.md --zoom=0.25
 ```
-This will create a Mermaid plot inside the markdown file graph.md (viewable in VSCode/Cursor). Graph nodes are modules (files). `--zoom=0.25` coarsens the graph by merging nodes. `--zoom=1.0` includes every module. `--zoom=0.0` produces the trivial graph with one node representing your entire codebase.
+This will create a Mermaid plot inside the markdown file graph.md (viewable in VSCode/Cursor). Graph nodes are modules (files). An edge means one module uses code defined in another; these are the same edges `kiss check` uses to find `cycle_size` cycles, so any cycle it reports appears in the drawing. (In Rust, `mod` declarations and `pub use` re-exports are not edges by themselves.) `--zoom=0.25` coarsens the graph by merging nodes. `--zoom=1.0` includes every module. `--zoom=0.0` produces the trivial graph with one node representing your entire codebase.
 
 ![Dependency graph example](images/graph.png)
 

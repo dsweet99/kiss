@@ -151,9 +151,10 @@ fn merge_graph(target: &mut DependencyGraph, source: &DependencyGraph, prefix: &
         target.get_or_create_node(&prefixed_name);
     }
 
-    for edge in source.graph.edge_references() {
-        let from = format!("{prefix}:{}", source.graph[edge.source()]);
-        let to = format!("{prefix}:{}", source.graph[edge.target()]);
+    let edges = source.cycle_graph();
+    for edge in edges.edge_references() {
+        let from = format!("{prefix}:{}", edges[edge.source()]);
+        let to = format!("{prefix}:{}", edges[edge.target()]);
         target.add_dependency(&from, &to);
     }
 }

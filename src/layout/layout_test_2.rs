@@ -203,3 +203,30 @@ fn test_project_name_from_cwd() {
     let result = project_name_from_cwd();
     assert!(result.is_some());
 }
+
+#[test]
+fn test_analyze_layout_finds_the_cycles_kiss_check_reports() {
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let files = [
+        ("src/lib.rs", "pub mod a;\npub mod b;\n"),
+        ("src/a.rs", "pub fn fa() -> u32 { crate::b::fb() + 1 }\npub fn ga() -> u32 { 2 }\n"),
+        ("src/b.rs", "pub fn fb() -> u32 { super::a::ga() }\n"),
+    ];
+    let rs_files: Vec<PathBuf> = files
+        .iter()
+        .map(|(rel, body)| {
+            let path = temp_dir.path().join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, body).unwrap();
+            path
+        })
+        .collect();
+    let opts = LayoutOptions {
+        paths: &[],
+        lang_filter: None,
+        ignore_prefixes: &[],
+        project_name: Some("toy".to_string()),
+    };
+    let analysis = analyze_layout(&[], &rs_files, &opts).unwrap();
+    assert_eq!(analysis.cycle_analysis.cycle_count(), 1);
+}

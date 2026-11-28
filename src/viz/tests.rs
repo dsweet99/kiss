@@ -267,3 +267,44 @@ fn test_touch_coarsened_helpers_for_static_touch() {
     let coarse_n = build_coarsened_graph(&[], &[], VizCoarsen::NumNodes(1)).unwrap();
     assert_eq!(coarse_n.labels.len(), 1);
 }
+
+fn toy_cycle_crate_graph() -> (tempfile::TempDir, kiss::DependencyGraph) {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let files = [
+        ("src/lib.rs", "pub mod a;\npub mod b;\n"),
+        ("src/a.rs", "pub fn fa() -> u32 { crate::b::fb() + 1 }\npub fn ga() -> u32 { 2 }\n"),
+        ("src/b.rs", "pub fn fb() -> u32 { super::a::ga() }\n"),
+    ];
+    let mut paths = Vec::new();
+    for (rel, body) in files {
+        let path = tmp.path().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, body).unwrap();
+        paths.push(path);
+    }
+    let graph = crate::analyze::build_rs_graph_from_files(&paths).unwrap();
+    (tmp, graph)
+}
+
+#[test]
+fn test_viz_draws_the_edges_kiss_check_uses_for_cycles() {
+    let (_tmp, graph) = toy_cycle_crate_graph();
+    assert_eq!(graph.find_cycles().cycles.len(), 1);
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let edges = dependency_edges(&graph);
+    assert!(edges.contains(&pair("a", "b")) && edges.contains(&pair("b", "a")));
+    assert!(!edges.contains(&pair("lib", "a")), "mod declarations are not dependencies");
+
+    let mut dot = Vec::new();
+    write_graph_for_format(&mut dot, &graph, "rs", VizFormat::Dot).unwrap();
+    let dot = String::from_utf8(dot).unwrap();
+    assert!(dot.contains("\"rs:a\" -> \"rs:b\"") && dot.contains("\"rs:b\" -> \"rs:a\""));
+
+    let mut mermaid = Vec::new();
+    write_graph_for_format(&mut mermaid, &graph, "rs", VizFormat::Mermaid).unwrap();
+    let mermaid = String::from_utf8(mermaid).unwrap();
+    assert_eq!(mermaid.matches(" --> ").count(), 2, "{mermaid}");
+
+    let (_, combined, _) = collect_graph_nodes_and_edges(&graph, "rs");
+    assert!(combined.contains(&pair("rs:a", "rs:b")) && combined.contains(&pair("rs:b", "rs:a")));
+}

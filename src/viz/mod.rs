@@ -49,6 +49,14 @@ fn node_label(name: &str, path: Option<&PathBuf>) -> String {
     )
 }
 
+pub(crate) fn dependency_edges(graph: &DependencyGraph) -> BTreeSet<(String, String)> {
+    let edges = graph.cycle_graph();
+    edges
+        .edge_references()
+        .map(|e| (edges[e.source()].clone(), edges[e.target()].clone()))
+        .collect()
+}
+
 fn write_graph_dot(
     out: &mut dyn Write,
     graph: &DependencyGraph,
@@ -70,13 +78,7 @@ fn write_graph_dot(
         )?;
     }
 
-    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
-    for e in graph.graph.edge_references() {
-        let from = graph.graph[e.source()].clone();
-        let to = graph.graph[e.target()].clone();
-        edges.insert((from, to));
-    }
-    for (from, to) in edges {
+    for (from, to) in dependency_edges(graph) {
         writeln!(
             out,
             "  \"{}:{}\" -> \"{}:{}\";",
@@ -105,13 +107,7 @@ fn write_graph_mermaid(
         writeln!(out, "  {id}[\"{}\"]", mermaid_escape_label(&label))?;
     }
 
-    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
-    for e in graph.graph.edge_references() {
-        let from = graph.graph[e.source()].clone();
-        let to = graph.graph[e.target()].clone();
-        edges.insert((from, to));
-    }
-    for (from, to) in edges {
+    for (from, to) in dependency_edges(graph) {
         let from_id = mermaid_node_id(prefix, &from);
         let to_id = mermaid_node_id(prefix, &to);
         writeln!(out, "  {from_id} --> {to_id}")?;
@@ -199,12 +195,15 @@ pub(crate) fn collect_graph_nodes_and_edges(
         nodes.insert(combined_node_key(prefix, name));
     }
 
-    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
-    for e in graph.graph.edge_references() {
-        let from = combined_node_key(prefix, &graph.graph[e.source()]);
-        let to = combined_node_key(prefix, &graph.graph[e.target()]);
-        edges.insert((from, to));
-    }
+    let edges = dependency_edges(graph)
+        .into_iter()
+        .map(|(from, to)| {
+            (
+                combined_node_key(prefix, &from),
+                combined_node_key(prefix, &to),
+            )
+        })
+        .collect();
     (nodes, edges, paths)
 }
 
