@@ -292,7 +292,7 @@ fn check_and_cov_help_describe_options() {
         .expect("viz subcommand exists")
         .render_long_help()
         .to_string();
-    assert!(viz.contains("Output file (.md, .mmd/.mermaid, or .dot)"));
+    assert!(viz.contains("Output file (.md, .mmd/.mermaid, .dot, or .txt)"));
     assert!(!viz.contains("Output markdown path"));
 }
 

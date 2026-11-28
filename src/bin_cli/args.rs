@@ -13,6 +13,8 @@ Examples:
   kiss test                       Run tests and enforce test gates
   kiss check --lang rust src/     Analyze only Rust files in src/
   kiss viz graph.md               Write a Mermaid dependency graph
+  kiss viz summary.md --level 1   Summarize cycles and layers between top-level modules
+  kiss viz graph.txt              Write the graph as an adjacency list for agents
 ";
 
 #[derive(Parser, Debug)]

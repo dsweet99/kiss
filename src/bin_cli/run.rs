@@ -45,6 +45,7 @@ fn prepare_default_config(cli: &Cli) {
         Commands::Check { paths, ignore, .. } => {
             ensure_check_config_from(paths, ignore);
         }
+        Commands::Viz { .. } => {}
         _ => ensure_default_config_exists(),
     }
 }
@@ -283,6 +284,7 @@ mod run_touch {
                     paths: vec![".".to_string()],
                     zoom: 1.0,
                     num_nodes: None,
+                    level: None,
                     ignore: Vec::new(),
                 },
             }),
@@ -315,5 +317,34 @@ mod run_touch {
             !tmp.path().join(".kissconfig").exists(),
             "--config should not write .kissconfig"
         );
+    }
+
+    #[test]
+    fn viz_reads_defaults_without_writing_kissconfig() {
+        let _cwd_guard = crate::cwd_test_lock::lock();
+        let tmp = tempfile::tempdir().unwrap();
+        let code_dir = tmp.path().join("code");
+        fs::create_dir(&code_dir).unwrap();
+        fs::write(code_dir.join("a.py"), "import b\n").unwrap();
+        fs::write(code_dir.join("b.py"), "x = 1\n").unwrap();
+        let original = std::env::current_dir().unwrap();
+        std::env::set_current_dir(tmp.path()).unwrap();
+        let out = tmp.path().join("graph.txt");
+        let code = run_with_cli(Cli {
+            config: None,
+            lang: None,
+            command: Commands::Viz {
+                out: out.clone(),
+                paths: vec![code_dir.display().to_string()],
+                zoom: 1.0,
+                num_nodes: None,
+                level: None,
+                ignore: Vec::new(),
+            },
+        });
+        std::env::set_current_dir(original).unwrap();
+        assert_eq!(code, 0);
+        assert!(!tmp.path().join(".kissconfig").exists(), "viz must not write .kissconfig");
+        assert!(fs::read_to_string(&out).unwrap().contains("code.a: code.b"));
     }
 }

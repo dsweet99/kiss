@@ -95,6 +95,7 @@ fn dispatch_tools(
             paths,
             zoom,
             num_nodes,
+            level,
             ignore,
         } => dispatch_viz(VizDispatchOptions {
             lang,
@@ -102,6 +103,7 @@ fn dispatch_tools(
             paths,
             zoom,
             num_nodes,
+            level,
             ignore,
             language_tables: cfg.language_tables,
         }),

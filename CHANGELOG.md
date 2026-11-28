@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- `kiss viz` Mermaid output gave two different modules the same node id when their names differed only in `.` versus `_` (for example `analyze/cache.rs` and `analyze_cache/mod.rs`). Node ids are now numbered.
+- `kiss viz` `.dot` labels showed a literal `\n` instead of a line break.
+- `kiss viz` checks that the output directory exists before analyzing, and its errors name the path.
 - `kiss test` runs the orphan gate again. With `orphan_detection = true`, a passing run now exits 1 and prints `VIOLATION:orphan:...` lines. Runs with a target report only orphans inside that target. The gate had been disconnected, so repositories that set `orphan_detection = true` may see violations that went unreported.
 - `kiss test` enforces `max_num_tests` again. Bare `kiss test` and `kiss test .` compare each language's test population with its limit after the tests pass; a run with a narrower target does not apply this gate.
 - Rust test discovery evaluates `target_os`, `target_family`, and `target_arch` conditions, file-level `#![cfg(...)]`, and `#[cfg(...)]` on `mod` declarations, so tests compiled out on the host are no longer requested or counted, and a full run no longer warns about them.
@@ -12,10 +15,16 @@
 
 ### Added
 
+- `kiss viz OUT.md --level N`: an architecture summary. Modules are grouped by the first N segments of their module path, and the report lists the dependency cycles between groups, a minimal set of light dependencies whose removal breaks every cycle (with the module dependencies behind each), the layers, fan-in and fan-out rankings, and a Mermaid diagram of the group graph. With `.mmd`, `.dot`, or `.txt` output, `--level` writes the group graph.
+- `kiss viz OUT.txt`: a compact adjacency list (`module: dependency dependency(count)`, sorted). For this repository it is about a third the size of the Mermaid output.
+- `kiss viz` warns when Mermaid output exceeds Mermaid's default limits of 500 edges or 50,000 characters.
 - `top_level_cycle_size` (`[python]`, `[rust]`, `[shared]`, `[thresholds]`): the number of top-level modules in a dependency cycle between top-level modules, which catches subsystem tangles that have no file-level cycle. `kiss stats` reports it, and `kiss check` enforces it only when the key is set; the default is unlimited. Each violation lists the top-level modules in the cycle and the file edges that connect them.
 
 ### Changed
 
+- `kiss viz --zoom` and `--num-nodes` coarsen along the module tree instead of by directory prefix, hash, and community detection. The output is the same on every run, uses the same modules as the full graph, meets `--num-nodes` exactly, and labels each node with its module count and each edge with its number of module dependencies. Edges inside a dependency cycle are drawn as thick arrows in Mermaid and in red in `.dot` output. No node is named "mixed".
+- `kiss viz` no longer writes a `.kissconfig`. Without one, it uses the built-in defaults.
+- `kiss viz` module names and paths are relative to the current directory (or, failing that, drop the prefix that all modules share), so Python modules no longer carry the absolute path.
 - `[test] test_coverage_threshold` and `test_coverage_scope` still load, but `kiss` now prints a warning that they have no effect.
 - In the Rust dependency graph, a file included with `include!()` is now part of the module that includes it (or of the inline `mod` that contains the `include!()`) instead of a separate node. Its references are resolved in that module's scope, and cycles no longer pass through the fragment, so `cycle_size` values and graph node counts can drop.
 

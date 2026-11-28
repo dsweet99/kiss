@@ -80,7 +80,7 @@ pub enum Commands {
     Rules,
     #[command(about = "Write a dependency graph")]
     Viz {
-        #[arg(help = "Output file (.md, .mmd/.mermaid, or .dot)")]
+        #[arg(help = "Output file (.md, .mmd/.mermaid, .dot, or .txt)")]
         out: PathBuf,
         #[arg(
             default_value = ".",
@@ -92,7 +92,7 @@ pub enum Commands {
             long,
             value_name = "Z",
             default_value = "1.0",
-            help = "Graph coarsening factor (0.0-1.0)"
+            help = "Fraction of modules to keep as graph nodes (0.0-1.0)"
         )]
         zoom: f64,
         #[arg(
@@ -102,6 +102,13 @@ pub enum Commands {
             help = "Target number of graph nodes"
         )]
         num_nodes: Option<usize>,
+        #[arg(
+            long,
+            value_name = "N",
+            conflicts_with_all = ["zoom", "num_nodes"],
+            help = "Group modules by the first N segments of their module path; .md output becomes an architecture summary"
+        )]
+        level: Option<usize>,
         #[arg(long, value_name = "PREFIX", help = "Path prefix to exclude")]
         ignore: Vec<String>,
     },

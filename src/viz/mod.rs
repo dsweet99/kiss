@@ -1,8 +1,8 @@
-use crate::viz_coarsen::{CoarsenedGraph, coarsen_with_target, coarsen_with_zoom};
-use kiss::{DependencyGraph, Language};
-use petgraph::visit::EdgeRef;
-use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
+use crate::viz_coarsen::{Clustering, by_level, identity, target_node_count, to_target};
+use crate::viz_model::{LangGraph, VizGraph, build_viz_graph};
+use crate::viz_render::{MERMAID_MAX_CHARS, MERMAID_MAX_EDGES, VizFormat, write_clustering};
+use kiss::Language;
+use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -12,139 +12,11 @@ mod tests;
 pub enum VizCoarsen {
     Zoom(f64),
     NumNodes(usize),
+    Level(usize),
 }
 
-fn dot_escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
-}
-
-fn mermaid_escape_label(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
-fn mermaid_node_id(prefix: &str, name: &str) -> String {
-    let mut out = String::with_capacity(prefix.len() + name.len() + 3);
-    out.push_str(prefix);
-    out.push_str("__");
-    for ch in name.chars() {
-        if ch.is_ascii_alphanumeric() {
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push('_');
-        }
-    }
-    if out.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        out.insert(0, 'n');
-    }
-    out
-}
-
-fn node_label(name: &str, path: Option<&PathBuf>) -> String {
-    path.map_or_else(
-        || name.to_string(),
-        |p| format!("{}\\n{}", name, p.display()),
-    )
-}
-
-pub(crate) fn dependency_edges(graph: &DependencyGraph) -> BTreeSet<(String, String)> {
-    let edges = graph.cycle_graph();
-    edges
-        .edge_references()
-        .map(|e| (edges[e.source()].clone(), edges[e.target()].clone()))
-        .collect()
-}
-
-fn write_graph_dot(
-    out: &mut dyn Write,
-    graph: &DependencyGraph,
-    prefix: &str,
-) -> std::io::Result<()> {
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for name in graph.nodes.keys() {
-        nodes.insert(name.clone());
-    }
-
-    for n in &nodes {
-        let label = node_label(n, graph.paths.get(n));
-        writeln!(
-            out,
-            "  \"{}:{}\" [label=\"{}\"];",
-            prefix,
-            dot_escape(n),
-            dot_escape(&label)
-        )?;
-    }
-
-    for (from, to) in dependency_edges(graph) {
-        writeln!(
-            out,
-            "  \"{}:{}\" -> \"{}:{}\";",
-            prefix,
-            dot_escape(&from),
-            prefix,
-            dot_escape(&to)
-        )?;
-    }
-    Ok(())
-}
-
-fn write_graph_mermaid(
-    out: &mut dyn Write,
-    graph: &DependencyGraph,
-    prefix: &str,
-) -> std::io::Result<()> {
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for name in graph.nodes.keys() {
-        nodes.insert(name.clone());
-    }
-
-    for n in &nodes {
-        let label = node_label(n, graph.paths.get(n));
-        let id = mermaid_node_id(prefix, n);
-        writeln!(out, "  {id}[\"{}\"]", mermaid_escape_label(&label))?;
-    }
-
-    for (from, to) in dependency_edges(graph) {
-        let from_id = mermaid_node_id(prefix, &from);
-        let to_id = mermaid_node_id(prefix, &to);
-        writeln!(out, "  {from_id} --> {to_id}")?;
-    }
-    Ok(())
-}
-
-pub(crate) fn write_coarsened_dot(out: &mut dyn Write, g: &CoarsenedGraph) -> std::io::Result<()> {
-    for (i, label) in g.labels.iter().enumerate() {
-        writeln!(out, "  \"c{i}\" [label=\"{}\"];", dot_escape(label))?;
-    }
-    for (a, b) in &g.edges {
-        writeln!(out, "  \"c{a}\" -> \"c{b}\";")?;
-    }
-    Ok(())
-}
-
-pub(crate) fn write_coarsened_mermaid(
-    out: &mut dyn Write,
-    g: &CoarsenedGraph,
-) -> std::io::Result<()> {
-    for (i, label) in g.labels.iter().enumerate() {
-        let label = label.replace('\n', " — ");
-        let label = mermaid_escape_label(&label);
-        writeln!(out, "  c{i}[\"{label}\"]")?;
-    }
-    for (a, b) in &g.edges {
-        writeln!(out, "  c{a} --> c{b}")?;
-    }
-    Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VizFormat {
-    Dot,
-    Mermaid,
-    MarkdownMermaid,
+fn invalid(msg: impl Into<String>) -> Error {
+    Error::new(ErrorKind::InvalidInput, msg.into())
 }
 
 pub(crate) fn viz_format_for_path(path: &Path) -> std::io::Result<VizFormat> {
@@ -153,186 +25,98 @@ pub(crate) fn viz_format_for_path(path: &Path) -> std::io::Result<VizFormat> {
         .and_then(|s| s.to_str())
         .map(str::to_lowercase)
         .ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "Output file must have an extension: .dot, .mmd/.mermaid, or .md",
-            )
+            invalid("Output file must have an extension: .md, .mmd/.mermaid, .dot, or .txt")
         })?;
-
     match ext.as_str() {
         "dot" => Ok(VizFormat::Dot),
         "mmd" | "mermaid" => Ok(VizFormat::Mermaid),
         "md" | "markdown" => Ok(VizFormat::MarkdownMermaid),
-        _ => Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("Unsupported output file extension '.{ext}'. Use .dot, .mmd/.mermaid, or .md"),
-        )),
+        "txt" => Ok(VizFormat::Text),
+        _ => Err(invalid(format!(
+            "Unsupported output file extension '.{ext}'. Use .md, .mmd/.mermaid, .dot, or .txt"
+        ))),
     }
-}
-
-fn combined_node_key(prefix: &str, name: &str) -> String {
-    format!("{prefix}:{name}")
-}
-
-type CombinedGraphParts = (
-    BTreeSet<String>,
-    BTreeSet<(String, String)>,
-    BTreeMap<String, PathBuf>,
-);
-
-pub(crate) fn collect_graph_nodes_and_edges(
-    graph: &DependencyGraph,
-    prefix: &str,
-) -> CombinedGraphParts {
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    let mut paths: BTreeMap<String, PathBuf> = BTreeMap::new();
-    for (name, path) in &graph.paths {
-        let key = combined_node_key(prefix, name);
-        nodes.insert(key.clone());
-        paths.insert(key, path.clone());
-    }
-    for name in graph.nodes.keys() {
-        nodes.insert(combined_node_key(prefix, name));
-    }
-
-    let edges = dependency_edges(graph)
-        .into_iter()
-        .map(|(from, to)| {
-            (
-                combined_node_key(prefix, &from),
-                combined_node_key(prefix, &to),
-            )
-        })
-        .collect();
-    (nodes, edges, paths)
-}
-
-fn clamp_zoom(z: f64) -> std::io::Result<f64> {
-    if !(0.0..=1.0).contains(&z) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "zoom must be within [0,1]",
-        ));
-    }
-    Ok(z)
 }
 
 fn validate_coarsen(c: VizCoarsen) -> std::io::Result<VizCoarsen> {
     match c {
-        VizCoarsen::Zoom(z) => Ok(VizCoarsen::Zoom(clamp_zoom(z)?)),
-        VizCoarsen::NumNodes(n) => {
-            if n == 0 {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "num-nodes must be at least 1",
-                ))
-            } else {
-                Ok(VizCoarsen::NumNodes(n))
-            }
+        VizCoarsen::Zoom(z) if !(0.0..=1.0).contains(&z) => {
+            Err(invalid("zoom must be within [0,1]"))
         }
+        VizCoarsen::NumNodes(0) => Err(invalid("num-nodes must be at least 1")),
+        VizCoarsen::Level(0) => Err(invalid("level must be at least 1")),
+        other => Ok(other),
     }
 }
 
-const fn renders_full_graph(c: VizCoarsen) -> bool {
-    matches!(c, VizCoarsen::Zoom(z) if z >= 1.0)
-}
-
-pub(crate) fn write_format_header(buf: &mut Vec<u8>, format: VizFormat) -> std::io::Result<()> {
-    match format {
-        VizFormat::Dot => {
-            writeln!(buf, "digraph kiss {{")?;
-            writeln!(buf, "  rankdir=LR;")?;
-            writeln!(buf, "  node [shape=box];")?;
-        }
-        VizFormat::Mermaid => {
-            writeln!(buf, "graph LR")?;
-        }
-        VizFormat::MarkdownMermaid => {
-            writeln!(buf, "```mermaid")?;
-            writeln!(buf, "graph LR")?;
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn write_format_footer(buf: &mut Vec<u8>, format: VizFormat) -> std::io::Result<()> {
-    match format {
-        VizFormat::Dot => writeln!(buf, "}}")?,
-        VizFormat::Mermaid => {}
-        VizFormat::MarkdownMermaid => writeln!(buf, "```")?,
-    }
-    Ok(())
-}
-
-pub(crate) fn write_graph_for_format(
-    buf: &mut Vec<u8>,
-    graph: &DependencyGraph,
-    prefix: &str,
-    format: VizFormat,
-) -> std::io::Result<()> {
-    match format {
-        VizFormat::Dot => write_graph_dot(buf, graph, prefix),
-        VizFormat::Mermaid | VizFormat::MarkdownMermaid => write_graph_mermaid(buf, graph, prefix),
+fn check_output_dir(out_path: &Path) -> std::io::Result<()> {
+    match out_path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(Error::new(
+            ErrorKind::NotFound,
+            format!("output directory does not exist: {}", dir.display()),
+        )),
+        _ => Ok(()),
     }
 }
 
-pub(crate) fn write_coarsened_for_format(
-    buf: &mut Vec<u8>,
-    coarse: &CoarsenedGraph,
-    format: VizFormat,
-) -> std::io::Result<()> {
-    match format {
-        VizFormat::Dot => write_coarsened_dot(buf, coarse),
-        VizFormat::Mermaid | VizFormat::MarkdownMermaid => write_coarsened_mermaid(buf, coarse),
+fn load_viz_graph(py_files: &[PathBuf], rs_files: &[PathBuf]) -> std::io::Result<VizGraph> {
+    let py = if py_files.is_empty() {
+        None
+    } else {
+        Some(crate::analyze::build_py_graph_from_files(py_files)?)
+    };
+    let rs = if rs_files.is_empty() {
+        None
+    } else {
+        Some(crate::analyze::build_rs_graph_from_files(rs_files)?)
+    };
+    let mut graphs: Vec<LangGraph<'_>> = Vec::new();
+    if let Some(graph) = &py {
+        graphs.push(LangGraph { tag: "py", graph });
+    }
+    if let Some(graph) = &rs {
+        graphs.push(LangGraph { tag: "rs", graph });
+    }
+    let cwd = std::env::current_dir()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default();
+    Ok(build_viz_graph(&graphs, &cwd))
+}
+
+pub(crate) fn cluster(g: &VizGraph, coarsen: VizCoarsen) -> Clustering {
+    match coarsen {
+        VizCoarsen::Zoom(z) if z >= 1.0 => identity(g),
+        VizCoarsen::Zoom(z) => to_target(g, target_node_count(g.nodes.len(), z)),
+        VizCoarsen::NumNodes(n) => to_target(g, n),
+        VizCoarsen::Level(level) => by_level(g, level),
     }
 }
 
-pub(crate) fn build_coarsened_graph(
-    py_files: &[PathBuf],
-    rs_files: &[PathBuf],
+pub(crate) fn render(
+    g: &VizGraph,
     coarsen: VizCoarsen,
-) -> std::io::Result<CoarsenedGraph> {
-    let mut all_nodes: BTreeSet<String> = BTreeSet::new();
-    let mut all_edges: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut all_paths: BTreeMap<String, PathBuf> = BTreeMap::new();
-
-    if !py_files.is_empty() {
-        let py_graph = crate::analyze::build_py_graph_from_files(py_files)?;
-        let (n, e, p) = collect_graph_nodes_and_edges(&py_graph, "py");
-        all_nodes.extend(n);
-        all_edges.extend(e);
-        all_paths.extend(p);
+    format: VizFormat,
+) -> std::io::Result<(Vec<u8>, usize)> {
+    let c = cluster(g, coarsen);
+    let mut buf: Vec<u8> = Vec::new();
+    match (coarsen, format) {
+        (VizCoarsen::Level(level), VizFormat::MarkdownMermaid) => {
+            crate::viz_summary::write_summary(&mut buf, g, &c, level)?;
+        }
+        _ => write_clustering(&mut buf, g, &c, format)?,
     }
-    if !rs_files.is_empty() {
-        let rs_graph = crate::analyze::build_rs_graph_from_files(rs_files)?;
-        let (n, e, p) = collect_graph_nodes_and_edges(&rs_graph, "rs");
-        all_nodes.extend(n);
-        all_edges.extend(e);
-        all_paths.extend(p);
-    }
-
-    let nodes_vec: Vec<String> = all_nodes.into_iter().collect();
-    Ok(match coarsen {
-        VizCoarsen::Zoom(z) => coarsen_with_zoom(&nodes_vec, &all_edges, &all_paths, z),
-        VizCoarsen::NumNodes(n) => coarsen_with_target(&nodes_vec, &all_edges, &all_paths, n),
-    })
+    Ok((buf, c.edges.len()))
 }
 
-fn write_full_graph(
-    buf: &mut Vec<u8>,
-    py_files: &[PathBuf],
-    rs_files: &[PathBuf],
-    format: VizFormat,
-) -> std::io::Result<()> {
-    if !py_files.is_empty() {
-        let py_graph = crate::analyze::build_py_graph_from_files(py_files)?;
-        write_graph_for_format(buf, &py_graph, "py", format)?;
-    }
-    if !rs_files.is_empty() {
-        let rs_graph = crate::analyze::build_rs_graph_from_files(rs_files)?;
-        write_graph_for_format(buf, &rs_graph, "rs", format)?;
-    }
-    Ok(())
+pub(crate) fn mermaid_warning(format: VizFormat, edges: usize, chars: usize) -> Option<String> {
+    let mermaid = matches!(format, VizFormat::Mermaid | VizFormat::MarkdownMermaid);
+    (mermaid && (edges > MERMAID_MAX_EDGES || chars > MERMAID_MAX_CHARS)).then(|| {
+        format!(
+            "Warning: the diagram has {edges} edges and {chars} characters. Mermaid's default limits are \
+             {MERMAID_MAX_EDGES} edges and {MERMAID_MAX_CHARS} characters, so it may not render. \
+             Try --level 1 or --num-nodes 50, or write .txt or .dot output."
+        )
+    })
 }
 
 pub fn run_viz(
@@ -344,34 +128,28 @@ pub fn run_viz(
     language_tables: kiss::LanguageTablesPresent,
 ) -> std::io::Result<()> {
     let coarsen = validate_coarsen(coarsen)?;
+    let format = viz_format_for_path(out_path)?;
+    check_output_dir(out_path)?;
     let (py_files, rs_files) = kiss::discovery::gather_files_by_lang(paths, lang_filter, ignore);
     if let Some(language) = language_tables.missing_language(&py_files, &rs_files) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            kiss::missing_language_table_message(language),
-        ));
+        return Err(invalid(kiss::missing_language_table_message(language)));
     }
     if py_files.is_empty() && rs_files.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "No source files found.",
-        ));
+        return Err(invalid("No source files found."));
     }
-
-    let format = viz_format_for_path(out_path)?;
-    let mut buf: Vec<u8> = Vec::new();
-    write_format_header(&mut buf, format)?;
-
-    if renders_full_graph(coarsen) {
-        write_full_graph(&mut buf, &py_files, &rs_files, format)?;
-    } else {
-        write_coarsened_for_format(
-            &mut buf,
-            &build_coarsened_graph(&py_files, &rs_files, coarsen)?,
-            format,
-        )?;
+    let graph = load_viz_graph(&py_files, &rs_files)?;
+    let (buf, edges) = render(&graph, coarsen, format)?;
+    if let Some(warning) = mermaid_warning(
+        format,
+        edges,
+        std::str::from_utf8(&buf).map_or(buf.len(), |s| s.chars().count()),
+    ) {
+        eprintln!("{warning}");
     }
-
-    write_format_footer(&mut buf, format)?;
-    std::fs::write(out_path, buf)
+    std::fs::write(out_path, buf).map_err(|e| {
+        Error::new(
+            e.kind(),
+            format!("could not write {}: {e}", out_path.display()),
+        )
+    })
 }

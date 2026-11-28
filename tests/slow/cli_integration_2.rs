@@ -199,7 +199,7 @@ fn cli_viz_num_nodes_one_collapses_to_supernode() {
     let mmd = fs::read_to_string(&out_path).unwrap();
     let node_lines = mmd
         .lines()
-        .filter(|l| l.trim_start().starts_with('c') && l.contains('['))
+        .filter(|l| l.trim_start().starts_with('n') && l.contains('['))
         .count();
     let edge_lines = mmd.lines().filter(|l| l.contains("-->")).count();
     assert_eq!(node_lines, 1, "mmd:\n{mmd}");
@@ -230,7 +230,7 @@ fn cli_viz_num_nodes_caps_node_count() {
     let mmd = fs::read_to_string(&out_path).unwrap();
     let node_lines = mmd
         .lines()
-        .filter(|l| l.trim_start().starts_with('c') && l.contains('['))
+        .filter(|l| l.trim_start().starts_with('n') && l.contains('['))
         .count();
     assert!(
         node_lines <= 2,

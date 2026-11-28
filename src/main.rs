@@ -25,6 +25,9 @@ mod test_git;
 mod test_runner;
 mod viz;
 mod viz_coarsen;
+mod viz_model;
+mod viz_render;
+mod viz_summary;
 
 use crate::bin_cli::{run, set_sigpipe_default};
 

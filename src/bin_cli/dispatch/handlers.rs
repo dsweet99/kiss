@@ -74,9 +74,11 @@ pub(in crate::bin_cli::dispatch) fn dispatch_rules(o: RulesDispatchOptions<'_>) 
 pub(in crate::bin_cli::dispatch) fn dispatch_viz(o: VizDispatchOptions) -> i32 {
     let ignore = util::merge_check_ignore_prefixes(&o.ignore);
     util::validate_paths(&o.paths);
-    let coarsen = o
-        .num_nodes
-        .map_or(VizCoarsen::Zoom(o.zoom), VizCoarsen::NumNodes);
+    let coarsen = match (o.level, o.num_nodes) {
+        (Some(level), _) => VizCoarsen::Level(level),
+        (None, Some(n)) => VizCoarsen::NumNodes(n),
+        (None, None) => VizCoarsen::Zoom(o.zoom),
+    };
     if let Err(e) = run_viz(
         &o.out,
         &o.paths,
@@ -146,6 +148,7 @@ mod viz_error_tests {
             paths: vec![tmp.path().to_string_lossy().into_owned()],
             zoom: 1.0,
             num_nodes: None,
+            level: None,
             ignore: vec![],
             language_tables: kiss::LanguageTablesPresent::none(),
         });
@@ -157,6 +160,7 @@ mod viz_error_tests {
             paths: vec![empty.path().to_string_lossy().into_owned()],
             zoom: 1.0,
             num_nodes: None,
+            level: None,
             ignore: vec![],
             language_tables: kiss::LanguageTablesPresent::both(),
         });

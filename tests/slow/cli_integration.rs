@@ -273,7 +273,7 @@ fn cli_viz_rejects_unknown_output_extension() {
     fs::write(tmp.path().join("a.py"), "import b\n").unwrap();
     fs::write(tmp.path().join("b.py"), "def f():\n    return 1\n").unwrap();
 
-    let out_path = tmp.path().join("graph.txt");
+    let out_path = tmp.path().join("graph.png");
     let output = kiss_binary()
         .arg("viz")
         .arg(&out_path)
@@ -281,7 +281,7 @@ fn cli_viz_rejects_unknown_output_extension() {
         .output()
         .unwrap();
 
-    assert!(!output.status.success(), "viz should fail on .txt");
+    assert!(!output.status.success(), "viz should fail on .png");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("Unsupported output file extension"),
@@ -314,7 +314,7 @@ fn cli_viz_zoom_zero_collapses_to_one_node() {
 
     let node_lines = mmd
         .lines()
-        .filter(|l| l.trim_start().starts_with('c') && l.contains('['))
+        .filter(|l| l.trim_start().starts_with('n') && l.contains('['))
         .count();
     let edge_lines = mmd.lines().filter(|l| l.contains("-->")).count();
     assert_eq!(node_lines, 1, "mmd:\n{mmd}");
@@ -345,7 +345,7 @@ fn cli_viz_zoom_near_one_is_not_collapsed() {
     let mmd = fs::read_to_string(&out_path).unwrap();
     let node_lines = mmd
         .lines()
-        .filter(|l| l.trim_start().starts_with('c') && l.contains('['))
+        .filter(|l| l.trim_start().starts_with('n') && l.contains('['))
         .count();
     assert!(
         node_lines >= 2,

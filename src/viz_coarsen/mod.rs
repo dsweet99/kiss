@@ -1,22 +1,114 @@
+use crate::viz_model::VizGraph;
+use petgraph::algo::tarjan_scc;
+use petgraph::graph::{DiGraph, NodeIndex};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
-mod leiden;
-mod paths;
+mod tree;
 
-pub(crate) use leiden::build_node_index;
+pub use tree::to_target;
 
 #[cfg(test)]
 mod tests;
 
+pub type EdgeMap = BTreeMap<(usize, usize), Vec<(usize, usize)>>;
+
+#[derive(Debug, Clone, Default)]
+pub struct Clustering {
+    pub titles: Vec<String>,
+    pub members: Vec<Vec<usize>>,
+    pub edges: EdgeMap,
+}
+
 #[derive(Debug, Clone)]
-pub struct CoarsenedGraph {
-    pub labels: Vec<String>,
-    pub edges: BTreeSet<(usize, usize)>,
+pub(crate) struct Group {
+    pub key: Vec<String>,
+    pub title: String,
+    pub members: Vec<usize>,
+}
+
+pub(crate) fn key_title(g: &VizGraph, key: &[String]) -> String {
+    if key.is_empty() {
+        return "codebase".to_string();
+    }
+    let rest = key[g.lang_depth.min(key.len())..].join(".");
+    match (g.lang_depth, rest.is_empty(), g.tagged) {
+        (0, _, _) | (_, false, false) => rest,
+        (_, true, _) => key[0].clone(),
+        (_, false, true) => format!("{}:{rest}", key[0]),
+    }
+}
+
+pub(crate) fn groups_from_keys(g: &VizGraph, keys: &[Vec<String>]) -> Vec<Group> {
+    let mut by_key: BTreeMap<&Vec<String>, Vec<usize>> = BTreeMap::new();
+    for (i, key) in keys.iter().enumerate() {
+        by_key.entry(key).or_default().push(i);
+    }
+    by_key
+        .into_iter()
+        .map(|(key, members)| {
+            let title = match members.as_slice() {
+                [only] if g.nodes[*only].segs == *key => g.nodes[*only].name.clone(),
+                _ => key_title(g, key),
+            };
+            Group {
+                key: key.clone(),
+                title,
+                members,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn finish(g: &VizGraph, groups: Vec<Group>) -> Clustering {
+    let mut node_to_cluster = vec![0; g.nodes.len()];
+    for (ci, group) in groups.iter().enumerate() {
+        for &m in &group.members {
+            node_to_cluster[m] = ci;
+        }
+    }
+    let mut edges: EdgeMap = BTreeMap::new();
+    for &(a, b) in &g.edges {
+        let (ca, cb) = (node_to_cluster[a], node_to_cluster[b]);
+        if ca != cb {
+            edges.entry((ca, cb)).or_default().push((a, b));
+        }
+    }
+    let (titles, members) = groups.into_iter().map(|gr| (gr.title, gr.members)).unzip();
+    Clustering {
+        titles,
+        members,
+        edges,
+    }
+}
+
+#[must_use]
+pub fn identity(g: &VizGraph) -> Clustering {
+    let groups = g
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| Group {
+            key: n.segs.clone(),
+            title: n.name.clone(),
+            members: vec![i],
+        })
+        .collect();
+    finish(g, groups)
+}
+
+#[must_use]
+pub fn by_level(g: &VizGraph, level: usize) -> Clustering {
+    let depth = g.lang_depth + level;
+    let keys: Vec<Vec<String>> = g
+        .nodes
+        .iter()
+        .map(|n| n.segs[..depth.min(n.segs.len())].to_vec())
+        .collect();
+    finish(g, groups_from_keys(g, &keys))
 }
 
 pub(crate) fn target_node_count(node_count: usize, zoom: f64) -> usize {
-    if node_count <= 1 {
+    if node_count <= 1 || zoom <= 0.0 {
         return 1;
     }
     let z = zoom.clamp(0.0, 1.0);
@@ -31,143 +123,27 @@ pub(crate) fn target_node_count(node_count: usize, zoom: f64) -> usize {
     }
 }
 
-pub(crate) fn cluster_title(member_paths: &[Option<PathBuf>]) -> String {
-    let known: Vec<&std::path::Path> = member_paths.iter().filter_map(|p| p.as_deref()).collect();
-    if known.is_empty() {
-        return "external".to_string();
-    }
-
-    let key_components: Vec<Vec<String>> = known
-        .iter()
-        .map(|p| {
-            paths::path_prefix_key(p, usize::MAX)
-                .split('/')
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .collect()
-        })
-        .collect();
-
-    let min_len = key_components.iter().map(Vec::len).min().unwrap_or(0);
-    let mut common: Vec<String> = Vec::new();
-    for i in 0..min_len {
-        let first = &key_components[0][i];
-        if key_components.iter().all(|c| &c[i] == first) {
-            common.push(first.clone());
-        } else {
-            break;
-        }
-    }
-
-    if common.is_empty() {
-        "mixed".to_string()
-    } else {
-        common.join("/")
-    }
-}
-
-pub(crate) fn build_cluster_labels(
-    nodes: &[String],
-    paths: &BTreeMap<String, PathBuf>,
-    communities: &[Vec<usize>],
-) -> Vec<String> {
-    let mut labels = Vec::with_capacity(communities.len());
-    for members in communities {
-        let member_paths: Vec<Option<PathBuf>> = members
-            .iter()
-            .map(|&idx| paths.get(&nodes[idx]).cloned())
-            .collect();
-        let title = cluster_title(&member_paths);
-        let count = members.len();
-        let suffix = if count == 1 { "node" } else { "nodes" };
-
-        labels.push(format!("{title} ({count} {suffix})"));
-    }
-    labels
-}
-
-pub(crate) fn build_cluster_edges(
-    nodes: &[String],
-    edges: &BTreeSet<(String, String)>,
-    communities: &[Vec<usize>],
-) -> BTreeSet<(usize, usize)> {
-    let node_index = build_node_index(nodes);
-
-    let mut node_to_comm: Vec<usize> = vec![0; nodes.len()];
-    for (ci, members) in communities.iter().enumerate() {
-        for &m in members {
-            node_to_comm[m] = ci;
-        }
-    }
-
-    let mut out: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for (from, to) in edges {
-        let Some(&a) = node_index.get(from.as_str()) else {
-            continue;
-        };
-        let Some(&b) = node_index.get(to.as_str()) else {
-            continue;
-        };
-        let ca = node_to_comm[a];
-        let cb = node_to_comm[b];
-        if ca != cb {
-            out.insert((ca, cb));
-        }
-    }
-    out
-}
-
-pub(crate) const fn should_use_fast_coarsen(
+#[must_use]
+pub fn cycle_edges<'a>(
     node_count: usize,
-    edge_count: usize,
-    target: usize,
-) -> bool {
-    let aggressive_coarsen = target.saturating_mul(2) < node_count;
-    aggressive_coarsen || node_count >= 1_500 || edge_count >= 7_500
-}
-
-#[must_use]
-pub fn coarsen_with_target(
-    nodes: &[String],
-    edges: &BTreeSet<(String, String)>,
-    paths: &BTreeMap<String, PathBuf>,
-    target: usize,
-) -> CoarsenedGraph {
-    let target = target.max(1);
-    if target == 1 {
-        return CoarsenedGraph {
-            labels: vec![format!("codebase ({} nodes)", nodes.len())],
-            edges: BTreeSet::new(),
-        };
+    edges: impl Iterator<Item = &'a (usize, usize)>,
+) -> BTreeSet<(usize, usize)> {
+    let mut graph: DiGraph<(), ()> = DiGraph::new();
+    let ids: Vec<NodeIndex> = (0..node_count).map(|_| graph.add_node(())).collect();
+    let edges: Vec<(usize, usize)> = edges.copied().collect();
+    for &(a, b) in &edges {
+        graph.add_edge(ids[a], ids[b], ());
     }
-
-    let use_fast = should_use_fast_coarsen(nodes.len(), edges.len(), target);
-
-    let communities = if use_fast {
-        paths::fast_communities_from_paths(nodes, paths, target)
-    } else {
-        leiden::leiden_or_merge_to_target(nodes, edges, target)
-    };
-
-    let labels = build_cluster_labels(nodes, paths, &communities);
-    let co_edges = build_cluster_edges(nodes, edges, &communities);
-    CoarsenedGraph {
-        labels,
-        edges: co_edges,
+    let mut component = vec![usize::MAX; node_count];
+    for (ci, scc) in tarjan_scc(&graph).into_iter().enumerate() {
+        if scc.len() > 1 {
+            for idx in scc {
+                component[idx.index()] = ci;
+            }
+        }
     }
-}
-
-#[must_use]
-pub fn coarsen_with_zoom(
-    nodes: &[String],
-    edges: &BTreeSet<(String, String)>,
-    paths: &BTreeMap<String, PathBuf>,
-    zoom: f64,
-) -> CoarsenedGraph {
-    let target = if zoom <= 0.0 {
-        1
-    } else {
-        target_node_count(nodes.len(), zoom)
-    };
-    coarsen_with_target(nodes, edges, paths, target)
+    edges
+        .into_iter()
+        .filter(|&(a, b)| component[a] != usize::MAX && component[a] == component[b])
+        .collect()
 }

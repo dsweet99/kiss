@@ -97,11 +97,23 @@ The header columns are `metric_id`, `N`, `p50`…`max`. File counts and percenti
 
 If you notice some outliers, try editing `.kissconfig` then asking your LLM to make `kiss check` pass. Watch it refactor and simplify your codebase.
 
+To get an overview of your architecture, try
+```bash
+kiss viz summary.md --level 1
+```
+This groups modules by the first segment of their module path (`--level 2` uses two segments) and writes a short Markdown report: the dependency cycles between groups, a minimal set of light group-to-group dependencies whose removal would break every cycle (each listed with the module dependencies behind it), the layers of the group graph, the groups and modules with the most incoming and outgoing dependencies, and a Mermaid diagram of the group graph. With `--level`, the other output formats write the group graph itself.
+
 To visualize your code graph, try
 ```bash
 kiss viz graph.md --zoom=0.25
 ```
-This will create a Mermaid plot inside the markdown file graph.md (viewable in VSCode/Cursor). Graph nodes are modules (files). An edge means one module uses code defined in another; these are the same edges `kiss check` uses to find `cycle_size` cycles, so any cycle it reports appears in the drawing. (In Rust, `mod` declarations and `pub use` re-exports are not edges by themselves.) `--zoom=0.25` coarsens the graph by merging nodes. `--zoom=1.0` includes every module. `--zoom=0.0` produces the trivial graph with one node representing your entire codebase.
+This will create a Mermaid plot inside the markdown file graph.md (viewable in VSCode/Cursor). Graph nodes are modules (files). An edge means one module uses code defined in another; these are the same edges `kiss check` uses to find `cycle_size` cycles, so any cycle it reports appears in the drawing as a thick arrow (red in `.dot` output). (In Rust, `mod` declarations and `pub use` re-exports are not edges by themselves.)
+
+- `--zoom=1.0` includes every module, `--zoom=0.0` produces one node for the entire codebase, and values in between keep that fraction of the modules. `--num-nodes=N` asks for exactly N nodes. Both merge modules along the module tree, smallest packages first, so each node is a package such as `test_runner.lang_rust`. When a package must be split to meet the target, its smallest children are merged into the sibling they depend on most, and the node is named after its largest members, for example `test_runner.{gate, lang_rust, +2 more}`. Node labels give the number of modules, and edge labels give the number of module dependencies behind each edge. The output is the same on every run.
+- The output format follows the file extension: `.md` (Mermaid inside Markdown), `.mmd`/`.mermaid`, `.dot` (Graphviz), or `.txt`. The `.txt` format is a compact adjacency list meant for LLM agents: one line per node, `module: dependency dependency(count)`, sorted.
+- Module names and paths are relative to the current directory when possible.
+- Mermaid's default limits are 500 edges and 50,000 characters. Above them, `kiss viz` prints a warning that suggests `--level`, `--num-nodes`, or another format.
+- `kiss viz` reads `.kissconfig` if it exists but never writes one.
 
 In Rust, a file pulled in with `include!()` is part of the module that includes it, so it is not a separate node: its references count as references made by the including module (or by the inline `mod` that contains the `include!()`).
 
