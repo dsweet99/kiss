@@ -105,7 +105,7 @@ fn run_split_check(args: &CheckCommandArgs<'_>) -> i32 {
     let Ok(exe) = std::env::current_exe() else {
         return run_check_in_process(args);
     };
-    crate::bin_cli::check_shards::run_split_check_sharded(&exe, args)
+    run_split_check_with_exe(&exe, args)
 }
 
 pub(crate) fn run_split_check_with_exe(exe: &Path, args: &CheckCommandArgs<'_>) -> i32 {

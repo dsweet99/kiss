@@ -1,4 +1,4 @@
-use super::{RuleSpec, ThresholdOp, ThresholdValue};
+use super::spec::{RuleSpec, ThresholdOp, ThresholdValue};
 
 pub(super) const GLOBAL_RULE_SPECS: &[RuleSpec] = &[
     RuleSpec {

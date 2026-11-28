@@ -1,8 +1,6 @@
 use clap::Subcommand;
 use std::path::PathBuf;
 
-use super::parse_positive_usize;
-
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     #[command(
@@ -131,4 +129,14 @@ pub enum Commands {
         )]
         jobs: Option<usize>,
     },
+}
+
+pub fn parse_positive_usize(s: &str) -> Result<usize, String> {
+    let value = s
+        .parse::<usize>()
+        .map_err(|_| format!("expected a positive integer, got '{s}'"))?;
+    if value == 0 {
+        return Err("expected a positive integer, got '0'".to_string());
+    }
+    Ok(value)
 }

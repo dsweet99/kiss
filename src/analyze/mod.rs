@@ -21,6 +21,8 @@ pub use dry::{DryRunParams, run_dry};
 pub use dup_detect::{detect_py_duplicates, detect_rs_duplicates};
 #[allow(unused_imports)]
 pub use entry::{run_analyze, run_analyze_with_result};
+#[cfg(test)]
+pub(crate) use entry::{SHARD_ENV, gather_roots_from_env};
 #[allow(unused_imports)]
 pub use focus::{
     FocusFilter, build_focus_filter, build_focus_set, filter_duplicates_by_focus,

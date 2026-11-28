@@ -1,10 +1,23 @@
 use std::collections::HashSet;
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use crate::rpytest_runner::PytestRunError;
+use crate::rpytest_runner::{PytestBootstrap, PytestRunError};
+
+pub(crate) struct ForkserverController {
+    pub(crate) python: PathBuf,
+    pub(crate) bootstrap: PytestBootstrap,
+    pub(super) pid: u32,
+    pub(super) owned: Option<Child>,
+    pub(super) stdin: Box<dyn Write + Send>,
+    pub(super) stdout: BufReader<Box<dyn Read + Send>>,
+    pub(super) next_id: u64,
+    pub(super) shutting_down: bool,
+    pub(super) scratch: Option<PathBuf>,
+}
 
 #[cfg(target_os = "linux")]
 pub(super) fn kill_on_parent_exit(command: &mut Command) {

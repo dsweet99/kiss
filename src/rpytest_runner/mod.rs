@@ -47,12 +47,12 @@ pub use collector::{
     PytestCollectError, PytestCollectOutcome, PytestCollectRequest, SubprocessPytestCollector,
     collect_pytest_nodeids, subprocess_pytest_collector,
 };
-pub use forkserver::{
-    ForkserverCollected, ForkserverPytestRunner, collect_and_park, forkserver_pytest_runner,
-};
+pub use forkserver::{ForkserverCollected, ForkserverPytestRunner, collect_and_park};
 pub use forkserver_controller_runtime::cancel_active_forkservers;
 pub use forkserver_controller_runtime::enable_zygote;
-pub use runner::{PytestRunner, SubprocessPytestRunner, subprocess_pytest_runner};
+pub use runner::{
+    PytestRunner, SubprocessPytestRunner, forkserver_pytest_runner, subprocess_pytest_runner,
+};
 pub use types::{
     PytestBootstrap, PytestRunError, PytestRunOutcome, PytestRunRequest, RequestedArtifact,
     TestStatus, parent_safe_env,

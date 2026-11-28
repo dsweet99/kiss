@@ -12,35 +12,6 @@ use super::model_python::attach_python_nodeids;
 use super::parse::{ParsedTestTarget, parse_test_target};
 use super::resolve_hydrate::{hydrate_python_models, python_nodeids_for_model};
 use crate::test_runner::workspace_selector_cache::load_cached_python_workspace_selectors;
-#[derive(Clone, Debug, Default)]
-pub(crate) struct TargetSelectionQuery {
-    pub direct_python: BTreeSet<String>,
-    pub direct_rust: BTreeSet<String>,
-    pub python_files: BTreeSet<PathBuf>,
-    pub rust_files: BTreeSet<PathBuf>,
-    pub python_lines: BTreeMap<PathBuf, BTreeSet<u32>>,
-    pub rust_lines: BTreeMap<PathBuf, BTreeSet<u32>>,
-    unresolved_python_test_module: bool,
-    unresolved_rust_test_module: bool,
-}
-
-impl TargetSelectionQuery {
-    pub(crate) fn direct(&self, language: Language) -> &BTreeSet<String> {
-        match language {
-            Language::Python => &self.direct_python,
-            Language::Rust => &self.direct_rust,
-        }
-    }
-
-    pub(crate) fn source_files(&self, language: Language) -> Vec<PathBuf> {
-        let (files, lines) = match language {
-            Language::Python => (&self.python_files, &self.python_lines),
-            Language::Rust => (&self.rust_files, &self.rust_lines),
-        };
-        files.iter().chain(lines.keys()).cloned().collect()
-    }
-}
-
 #[cfg(test)]
 pub(crate) fn resolve_target_operands(
     repo_root: &Path,
@@ -406,6 +377,7 @@ mod resolve_insert;
 mod resolve_path;
 #[path = "resolve_universe.rs"]
 mod resolve_universe;
+pub(crate) use resolve_insert::TargetSelectionQuery;
 use resolve_insert::{insert_direct, insert_file, insert_lines, language_label, repo_relative};
 use resolve_path::canonicalize_target_path;
 use resolve_universe::{flush_unresolved_universes, qualify_rust_model};

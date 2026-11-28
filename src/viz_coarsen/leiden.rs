@@ -1,6 +1,13 @@
-use super::build_node_index;
 use fa_leiden_cd::{Graph as LeidenGraph, TrivialModularityOptimizer};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+pub(crate) fn build_node_index(nodes: &[String]) -> HashMap<&str, usize> {
+    let mut idx = HashMap::new();
+    for (i, n) in nodes.iter().enumerate() {
+        idx.insert(n.as_str(), i);
+    }
+    idx
+}
 
 pub(super) fn leiden_partition(
     nodes: &[String],

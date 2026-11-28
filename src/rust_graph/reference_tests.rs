@@ -147,3 +147,25 @@ fn same_named_modules_elsewhere_get_no_guessed_edges() {
     assert!(refers(&g, "x", "x.auth"));
     assert!(!refers(&g, "x", "y.auth"));
 }
+
+#[test]
+fn inline_module_paths_shadow_same_named_crate_modules() {
+    let g = crate_graph(&[
+        ("src/lib.rs", "mod defaults;\nmod graph;\n"),
+        ("src/defaults.rs", "pub mod graph { pub const X: usize = 0; }\npub fn f() -> usize { graph::X }\n"),
+        ("src/graph.rs", "pub fn g() -> usize { crate::defaults::f() }\n"),
+    ]);
+    assert!(!refers(&g, "defaults", "graph"));
+    assert!(cycle_sizes(&g).is_empty());
+}
+
+#[test]
+fn bare_crate_module_paths_still_resolve_without_an_inline_module() {
+    let g = crate_graph(&[
+        ("src/lib.rs", "mod defaults;\nmod graph;\n"),
+        ("src/defaults.rs", "pub fn f() -> usize { graph::X }\n"),
+        ("src/graph.rs", "pub const X: usize = 0;\npub fn g() -> usize { crate::defaults::f() }\n"),
+    ]);
+    assert!(refers(&g, "defaults", "graph"));
+    assert_eq!(cycle_sizes(&g), vec![2]);
+}

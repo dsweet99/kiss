@@ -6,6 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::rpytest_runner::forkserver::ForkserverPytestRunner;
+pub(crate) use crate::rpytest_runner::types::{collect_bounded_results, validate_request};
 use crate::rpytest_runner::{PytestRunError, PytestRunOutcome, PytestRunRequest, TestStatus};
 
 type PytestRunResult = Result<PytestRunOutcome, PytestRunError>;
@@ -18,24 +19,6 @@ pub struct PytestRunner {
     run_one: Rc<RunOneFn>,
     run_many: Box<RunManyFn>,
     run_many_bounded: Box<RunManyBoundedFn>,
-}
-
-pub(crate) fn collect_bounded_results(
-    reqs: Vec<PytestRunRequest>,
-    max_jobs: usize,
-    run: impl FnOnce(
-        Vec<PytestRunRequest>,
-        usize,
-        &mut dyn FnMut(usize, Result<PytestRunOutcome, PytestRunError>),
-    ),
-) -> Vec<Result<PytestRunOutcome, PytestRunError>> {
-    let len = reqs.len();
-    let mut out = Vec::new();
-    out.resize_with(len, || Err(PytestRunError::WorkerPanic));
-    run(reqs, max_jobs, &mut |index, result| {
-        out[index] = result;
-    });
-    out
 }
 
 impl PytestRunner {
@@ -294,25 +277,6 @@ pub fn subprocess_pytest_runner() -> PytestRunner {
     PytestRunner::subprocess()
 }
 
-pub(crate) fn validate_request(req: &PytestRunRequest) -> Result<(), PytestRunError> {
-    if req.nodeid.trim().is_empty() {
-        return Err(PytestRunError::InvalidRequest(
-            "pytest node id must not be empty".to_string(),
-        ));
-    }
-    if req.cwd.as_os_str().is_empty() {
-        return Err(PytestRunError::InvalidRequest(
-            "pytest cwd must not be empty".to_string(),
-        ));
-    }
-    if req.python.as_os_str().is_empty() {
-        return Err(PytestRunError::InvalidRequest(
-            "python executable must not be empty".to_string(),
-        ));
-    }
-    Ok(())
-}
-
 pub(crate) fn run_command(
     mut cmd: Command,
     program: &Path,
@@ -396,3 +360,7 @@ class _ClearAutoloadAfterConfigure:
 args = ["-o", "addopts=", "--import-mode=importlib"] + sys.argv[2:]
 raise SystemExit(pytest.main(args, plugins=[_ClearAutoloadAfterConfigure()]))
 "#;
+
+pub fn forkserver_pytest_runner() -> PytestRunner {
+    PytestRunner::forkserver()
+}

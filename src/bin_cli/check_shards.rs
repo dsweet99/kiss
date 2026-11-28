@@ -1,23 +1,14 @@
+#[cfg(test)]
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Output;
 
+#[cfg(test)]
+use crate::analyze::{SHARD_ENV, gather_roots_from_env};
+#[cfg(test)]
 use crate::bin_cli::check_cmd::CheckCommandArgs;
 
-pub const SHARD_ENV: &str = "KISS_CHECK_GATHER_ROOTS";
-
-pub(crate) fn gather_roots_from_env() -> Option<Vec<PathBuf>> {
-    let raw = std::env::var_os(SHARD_ENV)?;
-    let text = raw.to_string_lossy();
-    let roots: Vec<PathBuf> = text
-        .split('\n')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .collect();
-    if roots.is_empty() { None } else { Some(roots) }
-}
-
+#[cfg(test)]
 pub(crate) fn run_split_check_sharded(exe: &Path, args: &CheckCommandArgs<'_>) -> i32 {
     crate::bin_cli::check_cmd::run_split_check_with_exe(exe, args)
 }

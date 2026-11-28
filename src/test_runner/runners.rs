@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use kiss::code_roles::is_test_only_file;
 
@@ -55,15 +53,17 @@ pub(crate) use execution_summary::{
     SelectorCacheRecord, SelectorExecutionRecord, SelectorExecutionSummary,
 };
 
+pub use crate::test_runner::lang_python::workspace_enumerate::enumerate_workspace_python_selectors;
+pub(crate) use crate::test_runner::runner_util::{command_stdout, require_kiss_test_report_id};
+#[cfg(test)]
+pub(crate) use crate::test_runner::runner_util::shlex_quote;
+pub use crate::test_runner::runner_util::{build_pytest_argv, merge_exit_codes, shell_quote_line};
+
 pub const NO_SELECTED_TESTS_MSG: &str = "NO SELECTED TESTS";
 
 #[cfg(test)]
 pub(crate) fn py_selector(test_path: &Path, test_id: &str) -> String {
     format!("{}::{}", test_path.display(), test_id)
-}
-
-pub fn merge_exit_codes(a: i32, b: i32) -> i32 {
-    a.max(b)
 }
 
 #[cfg(test)]
@@ -175,15 +175,6 @@ pub fn enumerate_tests_in_changed_files(
     Ok(out)
 }
 
-pub(crate) fn require_kiss_test_report_id(
-    map: &BTreeMap<String, String>,
-    logical: &str,
-) -> Result<String, String> {
-    map.get(logical).cloned().ok_or_else(|| {
-        format!("error: kiss: missing PATH::symbol report id for rust selector `{logical}`")
-    })
-}
-
 pub(crate) fn rust_report_ids_for_selectors(
     repo_root: &Path,
     selectors: &[String],
@@ -199,145 +190,3 @@ pub(crate) fn rust_report_ids_for_selectors(
     Ok(out)
 }
 
-pub fn enumerate_workspace_python_selectors(
-    repo_root: &Path,
-    ignore: &[String],
-    pytest_args: &[String],
-) -> Result<Vec<String>, String> {
-    if !ignore.is_empty() {
-        let paths = crate::test_runner::lang_python::collect_paths::workspace_python_collect_paths(
-            repo_root, ignore,
-        );
-        let mut args = pytest_collect_ignore_args(repo_root, &paths, ignore);
-        args.extend(pytest_args.iter().cloned());
-        let collected = collect_from_workspace_paths(repo_root, &paths, &args)?;
-        return filter_ignored_python_selectors(collected, ignore);
-    }
-
-    let tests_root = repo_root.join("tests");
-    let collected = if tests_root.is_dir() {
-        collect_python_nodeids(repo_root, Some(&[tests_root]), pytest_args)?
-    } else {
-        collect_python_nodeids(repo_root, None, pytest_args)?
-    };
-    filter_ignored_python_selectors(collected, ignore)
-}
-
-fn collect_from_workspace_paths(
-    repo_root: &Path,
-    paths: &[PathBuf],
-    pytest_args: &[String],
-) -> Result<Vec<String>, String> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
-    }
-    collect_python_nodeids(repo_root, Some(paths), pytest_args)
-}
-
-fn filter_ignored_python_selectors(
-    selectors: Vec<String>,
-    ignore: &[String],
-) -> Result<Vec<String>, String> {
-    Ok(selectors
-        .into_iter()
-        .filter(|selector| !kiss::selector_ignored_by_prefixes(selector, ignore))
-        .collect())
-}
-
-fn pytest_collect_ignore_args(
-    repo_root: &Path,
-    paths: &[PathBuf],
-    ignore: &[String],
-) -> Vec<String> {
-    let mut ignored = Vec::new();
-    for path in paths {
-        if path.is_dir() {
-            push_pytest_ignores(repo_root, path, ignore, &mut ignored);
-        }
-    }
-    ignored.sort();
-    ignored.dedup();
-    let mut args = Vec::with_capacity(ignored.len() * 2);
-    for path in ignored {
-        args.push("--ignore".to_string());
-        args.push(path);
-    }
-    args
-}
-
-fn push_pytest_ignores(repo_root: &Path, dir: &Path, ignore: &[String], ignored: &mut Vec<String>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let child = entry.path();
-        let rel = repo_relative(repo_root, &child);
-        if kiss::path_ignored_by_prefixes(&rel, ignore) {
-            ignored.push(rel);
-            continue;
-        }
-        if child.is_dir() {
-            push_pytest_ignores(repo_root, &child, ignore, ignored);
-        }
-    }
-}
-
-fn repo_relative(repo_root: &Path, path: &Path) -> String {
-    path.strip_prefix(repo_root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
-pub fn shell_quote_line(argv: &[String]) -> String {
-    argv.iter()
-        .map(|a| shlex_quote(a))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-pub(crate) fn shlex_quote(s: &str) -> String {
-    if s.is_empty() {
-        return "''".into();
-    }
-    if s.chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | ':' | '=' | ','))
-        && !s.starts_with('-')
-    {
-        return s.to_string();
-    }
-    let mut out = String::from('\'');
-    for c in s.chars() {
-        if c == '\'' {
-            out.push_str("'\"'\"'");
-        } else {
-            out.push(c);
-        }
-    }
-    out.push('\'');
-    out
-}
-
-pub fn build_pytest_argv(selectors: &[String], extra: &[String]) -> Vec<String> {
-    let mut v = vec!["python".into(), "-m".into(), "pytest".into()];
-    v.extend(selectors.iter().cloned());
-    v.extend(extra.iter().cloned());
-    v
-}
-
-pub(crate) fn command_stdout(program: &Path, args: &[&str], cwd: &Path) -> Result<String, String> {
-    let output = Command::new(program)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("failed to spawn {}: {e}", program.display()))?;
-    if !output.status.success() {
-        return Err(format!(
-            "error: kiss test: {} failed: {}",
-            program.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}

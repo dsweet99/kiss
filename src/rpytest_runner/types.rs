@@ -175,3 +175,40 @@ impl PytestRunError {
         }
     }
 }
+
+pub(crate) fn collect_bounded_results(
+    reqs: Vec<PytestRunRequest>,
+    max_jobs: usize,
+    run: impl FnOnce(
+        Vec<PytestRunRequest>,
+        usize,
+        &mut dyn FnMut(usize, Result<PytestRunOutcome, PytestRunError>),
+    ),
+) -> Vec<Result<PytestRunOutcome, PytestRunError>> {
+    let len = reqs.len();
+    let mut out = Vec::new();
+    out.resize_with(len, || Err(PytestRunError::WorkerPanic));
+    run(reqs, max_jobs, &mut |index, result| {
+        out[index] = result;
+    });
+    out
+}
+
+pub(crate) fn validate_request(req: &PytestRunRequest) -> Result<(), PytestRunError> {
+    if req.nodeid.trim().is_empty() {
+        return Err(PytestRunError::InvalidRequest(
+            "pytest node id must not be empty".to_string(),
+        ));
+    }
+    if req.cwd.as_os_str().is_empty() {
+        return Err(PytestRunError::InvalidRequest(
+            "pytest cwd must not be empty".to_string(),
+        ));
+    }
+    if req.python.as_os_str().is_empty() {
+        return Err(PytestRunError::InvalidRequest(
+            "python executable must not be empty".to_string(),
+        ));
+    }
+    Ok(())
+}

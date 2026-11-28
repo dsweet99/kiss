@@ -1,9 +1,10 @@
-use crate::analyze_cache::fnv1a64;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 mod leiden;
 mod paths;
+
+pub(crate) use leiden::build_node_index;
 
 #[cfg(test)]
 mod tests;
@@ -12,10 +13,6 @@ mod tests;
 pub struct CoarsenedGraph {
     pub labels: Vec<String>,
     pub edges: BTreeSet<(usize, usize)>,
-}
-
-pub(crate) fn stable_fnv1a_64(s: &str) -> u64 {
-    fnv1a64(0xcbf2_9ce4_8422_2325, s.as_bytes())
 }
 
 pub(crate) fn target_node_count(node_count: usize, zoom: f64) -> usize {
@@ -32,14 +29,6 @@ pub(crate) fn target_node_count(node_count: usize, zoom: f64) -> usize {
         let span = (node_count - 1) as f64;
         1 + ((z * span).round() as usize).min(node_count - 1)
     }
-}
-
-pub(crate) fn build_node_index(nodes: &[String]) -> HashMap<&str, usize> {
-    let mut idx = HashMap::new();
-    for (i, n) in nodes.iter().enumerate() {
-        idx.insert(n.as_str(), i);
-    }
-    idx
 }
 
 pub(crate) fn cluster_title(member_paths: &[Option<PathBuf>]) -> String {

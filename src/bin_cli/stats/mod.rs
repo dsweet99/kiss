@@ -12,20 +12,7 @@ pub use table::run_stats_table;
 #[cfg(test)]
 pub use top::{collect_all_units, print_all_top_metrics, print_top_for_metric};
 
-use kiss::{Config, GateConfig, Language};
-
-pub struct RunStatsArgs<'a> {
-    pub paths: &'a [String],
-    pub lang_filter: Option<Language>,
-    pub ignore: &'a [String],
-    pub all: Option<usize>,
-    pub table: bool,
-    pub py_config: &'a Config,
-    pub rs_config: &'a Config,
-    pub gate_config: &'a GateConfig,
-    pub language_tables: kiss::LanguageTablesPresent,
-    pub config: Option<&'a std::path::Path>,
-}
+pub use summary::RunStatsArgs;
 
 pub fn run_stats(args: RunStatsArgs<'_>) -> i32 {
     if args.table {

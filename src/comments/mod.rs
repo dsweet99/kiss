@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use crate::code_roles::{CodeRole, SourceRoleIndex};
+use crate::code_roles::SourceRoleIndex;
 use crate::parsing::ParsedFile;
 use crate::rust_parsing::ParsedRustFile;
 use crate::violation::Violation;
@@ -10,9 +10,9 @@ use crate::violation::Violation;
 mod clap_docs;
 mod python;
 mod rust_scan;
+mod violations;
 
-pub const COMMENT_METRIC: &str = "comment";
-pub const DOC_METRIC: &str = "doc";
+pub use violations::{COMMENT_METRIC, DOC_METRIC};
 
 pub fn collect_comment_violations(
     py_parsed: &[ParsedFile],
@@ -126,14 +126,6 @@ pub fn has_non_doc_comments_with_roles(
     !collect_comment_violations_with_roles(py_parsed, rs_parsed, roles).is_empty()
 }
 
-pub(super) fn skip_test_only_line(
-    roles: Option<&SourceRoleIndex>,
-    path: &Path,
-    line: usize,
-) -> bool {
-    roles.is_some_and(|roles| roles.role_at(path, line) == CodeRole::TestOnly)
-}
-
 pub(crate) fn normalize_allowed_dirs(dirs: &[String]) -> Vec<String> {
     dirs.iter()
         .filter_map(|dir| normalize_allowed_dir(dir))
@@ -183,48 +175,6 @@ fn repo_relative(path: &Path, repo_root: &Path) -> String {
 
 fn path_to_unix(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
-}
-
-pub(crate) fn comment_violation(file: &Path, line: usize) -> Violation {
-    metric_violation(
-        file,
-        line,
-        COMMENT_METRIC,
-        "Comment found (threshold: 0)",
-        "Remove this comment. Keep documentation in a docstring or doc comment.",
-    )
-}
-
-pub(crate) fn doc_violation(file: &Path, line: usize) -> Violation {
-    metric_violation(
-        file,
-        line,
-        DOC_METRIC,
-        "Documentation found outside docs_allowed (threshold: 0)",
-        "Move this file under a docs_allowed directory, or remove the docstring / doc comment.",
-    )
-}
-
-fn metric_violation(
-    file: &Path,
-    line: usize,
-    metric: &'static str,
-    message: &'static str,
-    suggestion: &'static str,
-) -> Violation {
-    let unit = file
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| file.display().to_string());
-    Violation::builder(file)
-        .line(line)
-        .unit_name(unit)
-        .metric(metric)
-        .value(1)
-        .threshold(0)
-        .message(message)
-        .suggestion(suggestion)
-        .build()
 }
 
 #[cfg(test)]

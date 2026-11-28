@@ -1,6 +1,92 @@
-use super::{
-    WatchNamedOutcome, WatchReportCapture, progress_lang, strip_ansi, strip_trailing_duration,
-};
+use std::borrow::Cow;
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+thread_local! {
+    static PROGRESS_LANG: Cell<Option<crate::Language>> = const { Cell::new(None) };
+}
+
+pub struct ProgressLanguageGuard;
+
+impl ProgressLanguageGuard {
+    pub fn enter(lang: crate::Language) -> Self {
+        PROGRESS_LANG.set(Some(lang));
+        Self
+    }
+}
+
+impl Drop for ProgressLanguageGuard {
+    fn drop(&mut self) {
+        PROGRESS_LANG.set(None);
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WatchSuiteTotals {
+    pub passed: usize,
+    pub failed: usize,
+    pub timed_out: usize,
+    pub total_label: String,
+    pub max_pass_label: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WatchNamedOutcome {
+    Pass,
+    Fail,
+    Timeout,
+}
+
+#[derive(Default)]
+pub(super) struct WatchReportCapture {
+    pub(super) lines: Vec<String>,
+    pub(super) totals: Option<WatchSuiteTotals>,
+    pub(super) named: BTreeMap<(crate::Language, String), WatchNamedOutcome>,
+    pub(super) lang_passed: [usize; 2],
+    pub(super) lang_failed: [usize; 2],
+    pub(super) lang_timed_out: [usize; 2],
+}
+
+pub(super) fn progress_lang() -> Option<crate::Language> {
+    PROGRESS_LANG.get()
+}
+
+fn strip_trailing_duration(body: &str) -> &str {
+    let Some(idx) = body.rfind(" (") else {
+        return body;
+    };
+    if body.ends_with(')') {
+        &body[..idx]
+    } else {
+        body
+    }
+}
+
+pub(crate) fn strip_ansi(message: &str) -> Cow<'_, str> {
+    if !message.contains('\x1b') {
+        return Cow::Borrowed(message);
+    }
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(esc) = rest.find('\x1b') {
+        out.push_str(&rest[..esc]);
+        rest = &rest[esc..];
+        let Some(csi) = rest.strip_prefix("\x1b[") else {
+            out.push('\x1b');
+            rest = &rest[1..];
+            continue;
+        };
+        match csi.find('m') {
+            Some(end) => rest = &csi[end + 1..],
+            None => {
+                out.push('\x1b');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
 
 pub(super) fn apply(capture: &mut WatchReportCapture, message: &str) {
     let line = strip_ansi(message.trim());

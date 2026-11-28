@@ -4,6 +4,7 @@ use kiss::Language;
 
 use super::{
     PYTHON_CACHE_FILE, RUST_CACHE_FILE, cache_identity_matches, combined_files_fingerprint,
+    drop_ignored_selectors,
     language_cache, language_cache_matches, normalized_root, persist_selector_cache_for_identity,
     read_language_cache_for_identity, rust_memo, workspace_lang_fingerprints,
 };
@@ -70,11 +71,6 @@ fn load_cached_python_workspace_hit(
         drop_ignored_selectors(cache.selectors, ignore),
         cache.files_fingerprint,
     ))
-}
-
-pub(super) fn drop_ignored_selectors(mut selectors: Vec<String>, ignore: &[String]) -> Vec<String> {
-    selectors.retain(|selector| !kiss::selector_ignored_by_prefixes(selector, ignore));
-    selectors
 }
 
 pub(crate) fn load_cached_workspace_selectors(

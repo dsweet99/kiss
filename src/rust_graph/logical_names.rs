@@ -127,6 +127,9 @@ pub(crate) fn module_bindings(
     for (path, imports) in files {
         let node = qualified_rust_module_name(path);
         let module = logical_by_node.get(&node).cloned().unwrap_or(node);
+        for suffix in &imports.inline_scopes {
+            out.entry(scope_name(&module, suffix)).or_default();
+        }
         for (suffix, name, segments) in &imports.use_bindings {
             let scope = out.entry(scope_name(&module, suffix)).or_default();
             if name == GLOB {

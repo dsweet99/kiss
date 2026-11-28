@@ -1,9 +1,36 @@
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use kiss::Language;
 
-use super::TargetSelectionQuery;
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TargetSelectionQuery {
+    pub direct_python: BTreeSet<String>,
+    pub direct_rust: BTreeSet<String>,
+    pub python_files: BTreeSet<PathBuf>,
+    pub rust_files: BTreeSet<PathBuf>,
+    pub python_lines: BTreeMap<PathBuf, BTreeSet<u32>>,
+    pub rust_lines: BTreeMap<PathBuf, BTreeSet<u32>>,
+    pub(super) unresolved_python_test_module: bool,
+    pub(super) unresolved_rust_test_module: bool,
+}
+
+impl TargetSelectionQuery {
+    pub(crate) fn direct(&self, language: Language) -> &BTreeSet<String> {
+        match language {
+            Language::Python => &self.direct_python,
+            Language::Rust => &self.direct_rust,
+        }
+    }
+
+    pub(crate) fn source_files(&self, language: Language) -> Vec<PathBuf> {
+        let (files, lines) = match language {
+            Language::Python => (&self.python_files, &self.python_lines),
+            Language::Rust => (&self.rust_files, &self.rust_lines),
+        };
+        files.iter().chain(lines.keys()).cloned().collect()
+    }
+}
 
 pub(super) fn insert_direct(
     query: &mut TargetSelectionQuery,

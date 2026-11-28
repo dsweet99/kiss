@@ -108,3 +108,62 @@ pub(super) fn get_f64(table: &toml::Table, key: &str) -> Option<f64> {
             None
         })
 }
+
+pub(super) fn merge_test_table_lenient(config: &mut GateConfig, test: &toml::Table) {
+    if let Err(e) = crate::test_toml::check_test_section_keys(test) {
+        eprintln!("Error: {e}");
+        return;
+    }
+    merge_test_gates_lenient(config, test);
+}
+
+pub(super) fn merge_test_table_strict(
+    config: &mut GateConfig,
+    test: &toml::Table,
+) -> Result<(), ConfigError> {
+    crate::test_toml::check_test_section_keys(test)?;
+    merge_test_gates_strict(config, test)
+}
+
+fn merge_test_gates_lenient(config: &mut GateConfig, test: &toml::Table) {
+    merge_orphan_detection_lenient(config, test);
+    if let Some(value) = test.get("max_unit_test_seconds") {
+        match parse_max_unit_test_seconds(value) {
+            Ok(rules) => config.max_unit_test_seconds = rules,
+            Err(err) => eprintln!("Error: {err}"),
+        }
+    }
+}
+
+fn merge_test_gates_strict(config: &mut GateConfig, test: &toml::Table) -> Result<(), ConfigError> {
+    if let Some(enabled) = try_get_orphan_detection(test)? {
+        config.orphan_detection = enabled;
+    }
+    if let Some(value) = test.get("max_unit_test_seconds") {
+        config.max_unit_test_seconds = parse_max_unit_test_seconds(value)?;
+    }
+    Ok(())
+}
+
+fn merge_orphan_detection_lenient(config: &mut GateConfig, test: &toml::Table) {
+    if let Some(value) = test.get("orphan_detection") {
+        if let Some(b) = value.as_bool() {
+            config.orphan_detection = b;
+        } else {
+            eprintln!("Warning: Config key 'orphan_detection' expected bool");
+        }
+    }
+}
+
+fn try_get_orphan_detection(table: &toml::Table) -> Result<Option<bool>, ConfigError> {
+    let Some(value) = table.get("orphan_detection") else {
+        return Ok(None);
+    };
+    value
+        .as_bool()
+        .map(Some)
+        .ok_or_else(|| ConfigError::InvalidValue {
+            key: "orphan_detection".into(),
+            message: "expected bool".into(),
+        })
+}

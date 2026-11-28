@@ -2,31 +2,23 @@ mod content_digest;
 mod emit;
 
 use crate::analyze::FocusFilter;
-use crate::analyze::{filter_duplicates_by_focus, filter_viols_by_focus};
 use emit::{emit_cached_bypass, emit_cached_gated};
 use kiss::DependencyGraph;
 use kiss::check_cache;
 use kiss::check_universe_cache::FullCheckCache;
-use kiss::{Config, DuplicateCluster, GateConfig, Violation};
+use kiss::{Config, GateConfig};
 use std::path::PathBuf;
 
 mod path_helpers;
 mod stats_top;
 mod store_full;
+pub use content_digest::fnv1a64;
 pub(crate) use content_digest::load_verified_full_cache;
 use path_helpers::{cache_path_full, same_cached_paths};
 pub(crate) use stats_top::try_run_cached_stats_summary;
 pub use store_full::{FullCacheInputs, store_full_cache_from_run};
 
 const CACHE_SCHEMA_VERSION: &str = "v17-rust-path-references";
-
-pub fn fnv1a64(mut h: u64, bytes: &[u8]) -> u64 {
-    for &b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
-}
 
 fn mix_config_into_fingerprint(mut h: u64, cfg: &Config) -> u64 {
     for u in [
@@ -117,61 +109,6 @@ pub fn store_full_cache(repo_root: &std::path::Path, cache: &FullCheckCache) {
         return;
     };
     let _ = std::fs::write(cache_path_full(repo_root, &cache.fingerprint), bytes);
-}
-
-fn cached_duplicates(
-    cache: FullCheckCache,
-    gate_config: &GateConfig,
-    focus: &FocusFilter,
-) -> (
-    Vec<Violation>,
-    Vec<DuplicateCluster>,
-    Vec<DuplicateCluster>,
-    FullCheckCache,
-) {
-    let mut viols: Vec<Violation> = cache
-        .base_violations
-        .iter()
-        .map(|v| v.clone().into_violation())
-        .collect();
-    viols.extend(
-        cache
-            .graph_violations
-            .iter()
-            .map(|v| v.clone().into_violation()),
-    );
-    let viols = filter_viols_by_focus(viols, focus);
-
-    let (py_dups, rs_dups) = if gate_config.duplication_enabled {
-        (
-            filter_duplicates_by_focus(
-                cache
-                    .py_duplicates
-                    .iter()
-                    .map(|c| DuplicateCluster {
-                        avg_similarity: c.avg_similarity,
-                        chunks: c.chunks.iter().map(|cc| cc.clone().into_chunk()).collect(),
-                    })
-                    .collect(),
-                focus,
-            ),
-            filter_duplicates_by_focus(
-                cache
-                    .rs_duplicates
-                    .iter()
-                    .map(|c| DuplicateCluster {
-                        avg_similarity: c.avg_similarity,
-                        chunks: c.chunks.iter().map(|cc| cc.clone().into_chunk()).collect(),
-                    })
-                    .collect(),
-                focus,
-            ),
-        )
-    } else {
-        (Vec::new(), Vec::new())
-    };
-
-    (viols, py_dups, rs_dups, cache)
 }
 
 pub fn try_run_cached_all(

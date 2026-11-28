@@ -5,7 +5,6 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use super::RunRequest;
 use super::config::{SelectorIndex, test_threads, tool_config_toml};
 use super::results::{Plan, Results};
 use super::status_line::{
@@ -13,6 +12,14 @@ use super::status_line::{
 };
 use crate::test_runner::emit_test_progress;
 use crate::test_runner::runners::{SelectorExecutionRecord, SelectorExecutionSummary};
+
+pub(crate) struct RunRequest<'a> {
+    pub(crate) repo_root: &'a Path,
+    pub(crate) selectors: &'a [String],
+    pub(crate) extras: &'a [String],
+    pub(crate) jobs: usize,
+    pub(crate) gate: &'a kiss::GateConfig,
+}
 
 static ACTIVE_NEXTEST: Mutex<Option<u32>> = Mutex::new(None);
 

@@ -8,6 +8,7 @@ use super::{
 
 #[path = "plan_explicit.rs"]
 mod plan_explicit;
+use super::planned_selectors::planned_current;
 use plan_explicit::plan_explicit_target_selectors;
 
 #[path = "plan_vcs.rs"]
@@ -237,52 +238,6 @@ fn planned_all(
         population_required,
         workspace_files_fingerprint,
     )
-}
-
-fn planned_current(
-    repo_root: &std::path::Path,
-    ignore: &[String],
-    sel: LanguageKeyed<Vec<String>>,
-    population_required: LanguageKeyed<bool>,
-    workspace_files_fingerprint: Option<String>,
-) -> PlannedSelectors {
-    PlannedSelectors {
-        repo_root: repo_root.to_path_buf(),
-        sel,
-        population_required,
-        source_paths: LanguageKeyed::default(),
-        vcs_source_paths: LanguageKeyed::default(),
-        prior_failure_selectors: LanguageKeyed::default(),
-        selection_engine_used: false,
-        selection_basis: LanguageKeyed::from_fn(|_| {
-            crate::test_runner::test_selection::SelectionBasis::Current
-        }),
-        ignore: ignore.to_vec(),
-        workspace_files_fingerprint,
-        skip_index_rebuild_after_selective: LanguageKeyed::from_fn(|language| {
-            super::lang_registry::rules_for(language).all_mode_skips_index_rebuild()
-        }),
-    }
-}
-
-pub(super) fn planned_from_selector_plan(
-    repo_root: std::path::PathBuf,
-    selector_plan: crate::test_runner::runners::SelectorPlan,
-    ignore: Vec<String>,
-) -> PlannedSelectors {
-    PlannedSelectors {
-        repo_root,
-        sel: selector_plan.selectors,
-        population_required: selector_plan.population_required,
-        source_paths: selector_plan.source_paths,
-        vcs_source_paths: selector_plan.vcs_source_paths,
-        prior_failure_selectors: selector_plan.prior_failure_selectors,
-        selection_engine_used: selector_plan.selection_engine_used,
-        selection_basis: selector_plan.selection_basis,
-        ignore,
-        workspace_files_fingerprint: None,
-        skip_index_rebuild_after_selective: LanguageKeyed::default(),
-    }
 }
 
 #[cfg(test)]

@@ -22,6 +22,25 @@ pub(crate) fn collect_use_bindings(ast: &syn::File) -> Vec<UseBinding> {
     out
 }
 
+pub(crate) fn collect_inline_scopes(ast: &syn::File) -> Vec<String> {
+    let mut out = Vec::new();
+    inline_scopes(&ast.items, &mut Vec::new(), &mut out);
+    out
+}
+
+fn inline_scopes(items: &[Item], suffix: &mut Vec<String>, out: &mut Vec<String>) {
+    for item in items {
+        if let Item::Mod(module) = item
+            && let Some((_, inner)) = &module.content
+        {
+            suffix.push(module.ident.to_string());
+            out.push(suffix.join("::"));
+            inline_scopes(inner, suffix, out);
+            suffix.pop();
+        }
+    }
+}
+
 fn collect_items(items: &[Item], suffix: &mut Vec<String>, out: &mut Vec<UseBinding>) {
     for item in items {
         match item {
@@ -90,7 +109,7 @@ pub(crate) fn scope_name(module: &str, suffix: &str) -> String {
 
 #[cfg(test)]
 mod module_bindings_test {
-    use super::{collect_use_bindings, scope_name};
+    use super::{collect_inline_scopes, collect_use_bindings, scope_name};
 
     fn binds(src: &str) -> Vec<(String, String, String)> {
         collect_use_bindings(&syn::parse_file(src).unwrap())
@@ -119,6 +138,12 @@ mod module_bindings_test {
     fn inline_modules_bind_in_their_own_scope() {
         let got = binds("pub mod facade { pub use crate::x::*; }");
         assert_eq!(got, vec![("facade".into(), "*".into(), "crate::x".into())]);
+    }
+
+    #[test]
+    fn inline_scopes_include_nested_and_use_free_modules() {
+        let ast = syn::parse_file("pub mod g { pub const X: u8 = 0; pub mod h {} } mod f;").unwrap();
+        assert_eq!(collect_inline_scopes(&ast), vec!["g".to_string(), "g::h".to_string()]);
     }
 
     #[test]

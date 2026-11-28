@@ -4,13 +4,11 @@ mod pool;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::DuplicateCluster;
 use crate::code_roles::{RoleBuildError, SourceRoleIndex, classify_rust_with_known};
 use crate::config::Config;
 use crate::gate_config::GateConfig;
-use crate::graph::DependencyGraph;
-use crate::violation::Violation;
 
+pub use facts::ParallelRustOutput;
 use facts::assemble_output;
 use pool::Pool;
 
@@ -20,18 +18,6 @@ pub struct ParallelRustRequest<'a> {
     pub gate: &'a GateConfig,
     pub repo_root: &'a Path,
     pub show_timing: bool,
-}
-
-pub struct ParallelRustOutput {
-    pub sources: Vec<(PathBuf, String)>,
-    pub roles: SourceRoleIndex,
-    pub units: usize,
-    pub stmts: usize,
-    pub viols: Vec<Violation>,
-    pub comments: Vec<Violation>,
-    pub docs: Vec<Violation>,
-    pub graph: Option<DependencyGraph>,
-    pub dups: Vec<DuplicateCluster>,
 }
 
 pub fn parallel_rust_analysis(

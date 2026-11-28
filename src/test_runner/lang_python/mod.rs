@@ -8,6 +8,7 @@ pub(crate) mod run;
 mod runtime;
 mod stored;
 pub(crate) mod versions;
+pub(crate) mod workspace_enumerate;
 
 pub(crate) use runtime::{PythonKernelRules, PythonRuntime};
 pub(crate) use stored::stored_witness;

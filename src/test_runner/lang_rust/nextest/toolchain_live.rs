@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::test_runner::runners::command_stdout;
 
-use super::{RustToolchain, system_time_to_nanos};
+use super::key::{RustToolchain, system_time_to_nanos};
 
 fn version_with_meta_tag(version: String, program: &Path) -> String {
     let resolved = if program.is_absolute() {

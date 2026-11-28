@@ -1,13 +1,13 @@
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use kiss::Language;
 
-use super::SharedPrefix;
-use super::select_language;
+use super::prefix::{SharedPrefix, select_language};
 #[path = "pipeline_job_share.rs"]
 mod job_share;
 use crate::test_runner::RunTestCmdArgs;
+pub(crate) use crate::test_runner::run_args::PipelineDoubles;
 use crate::test_runner::language_keyed::LanguageKeyed;
 use crate::test_runner::planned_selectors::{
     PlannedSelectors, SelectorRunOptions, apply_cold_initialization_population,
@@ -15,55 +15,6 @@ use crate::test_runner::planned_selectors::{
 };
 use crate::test_runner::run_logic::{execute_one_language, language_has_work};
 use job_share::JobShare;
-
-pub(crate) type PipelineHook = Arc<dyn Fn() + Send + Sync>;
-
-#[derive(Default)]
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) struct PipelineDoubles {
-    pub selecting: LanguageKeyed<Option<PipelineHook>>,
-    pub execute: LanguageKeyed<Option<PipelineHook>>,
-    pub stub_execute: bool,
-    pub fail_selecting: Option<Language>,
-    pub block_selecting: Option<Language>,
-    pub release: SelectingRelease,
-}
-
-#[derive(Default)]
-pub(crate) struct SelectingRelease {
-    released: Mutex<bool>,
-    signal: Condvar,
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-impl PipelineDoubles {
-    pub(crate) fn release_blocked_selecting(&self) {
-        *self
-            .release
-            .released
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
-        self.release.signal.notify_all();
-    }
-
-    fn wait_if_blocked(&self, language: Language) {
-        if self.block_selecting != Some(language) {
-            return;
-        }
-        let mut released = self
-            .release
-            .released
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        while !*released {
-            released = self
-                .release
-                .signal
-                .wait(released)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-        }
-    }
-}
 
 type OutcomeSlot =
     Mutex<Option<Result<crate::test_runner::run_logic::LanguagePhaseOutcome, String>>>;
@@ -327,8 +278,4 @@ fn invoke_execute_hook(a: &RunTestCmdArgs<'_>, language: Language) {
 
 fn stub_language_execute(a: &RunTestCmdArgs<'_>) -> bool {
     doubles(a).is_some_and(|doubles| doubles.stub_execute)
-}
-
-pub(super) fn selecting_should_fail(a: &RunTestCmdArgs<'_>, language: Language) -> bool {
-    doubles(a).is_some_and(|doubles| doubles.fail_selecting == Some(language))
 }

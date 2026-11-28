@@ -1,3 +1,4 @@
+use super::emit::cached_duplicates;
 use super::path_helpers::load_full_cache;
 use super::*;
 use crate::analyze::FocusFilter;

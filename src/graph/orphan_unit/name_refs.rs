@@ -1,4 +1,6 @@
-use crate::graph::orphan_unit::extract::NamedBind;
+use std::collections::HashMap;
+
+use super::types::NamedBind;
 use crate::graph::{
     ContextDependencyGraph, module_name_for_path, qualified_module_name, resolve_import,
 };
@@ -6,6 +8,49 @@ use crate::parsing::ParsedFile;
 use crate::rust_parsing::ParsedRustFile;
 use syn::ItemImpl;
 use syn::visit::Visit;
+
+pub(super) fn rust_last_index(
+    prod: &crate::graph::DependencyGraph,
+) -> HashMap<String, Vec<String>> {
+    let mut idx: HashMap<String, Vec<String>> = HashMap::new();
+    for name in prod.nodes.keys() {
+        let last = name.rsplit('.').next().unwrap_or(name);
+        idx.entry(last.to_string()).or_default().push(name.clone());
+    }
+    for names in idx.values_mut() {
+        names.sort();
+        names.dedup();
+    }
+    idx
+}
+
+pub(super) fn resolve_rust_prefix_from(
+    prefix: &str,
+    current: Option<&str>,
+    prod: &crate::graph::DependencyGraph,
+    last_idx: &HashMap<String, Vec<String>>,
+) -> Option<String> {
+    if let Some(cur) = current {
+        let rel = format!("{cur}.{prefix}");
+        if prod.nodes.contains_key(&rel) {
+            return Some(rel);
+        }
+    }
+    resolve_rust_prefix_indexed(prefix, prod, last_idx)
+}
+
+fn resolve_rust_prefix_indexed(
+    prefix: &str,
+    prod: &crate::graph::DependencyGraph,
+    last_idx: &HashMap<String, Vec<String>>,
+) -> Option<String> {
+    if prod.nodes.contains_key(prefix) {
+        return Some(prefix.to_string());
+    }
+    let last = prefix.rsplit('.').next().unwrap_or(prefix);
+    let hits = last_idx.get(last)?;
+    (hits.len() == 1).then(|| hits[0].clone())
+}
 
 pub(super) fn collect_name_binds(
     py: &[ParsedFile],
@@ -64,7 +109,7 @@ fn python_name_binds(py: &[ParsedFile], ctx: &ContextDependencyGraph) -> Vec<Nam
 
 fn rust_name_binds(rs: &[ParsedRustFile], ctx: &ContextDependencyGraph) -> Vec<NamedBind> {
     let prod = ctx.production_view();
-    let last_idx = crate::graph::orphan_unit::extract::rust_last_index(&prod);
+    let last_idx = rust_last_index(&prod);
     let mut out = Vec::new();
     for parsed in rs {
         let module = module_name_for_path(ctx, &parsed.path);
@@ -78,7 +123,7 @@ fn rust_name_binds(rs: &[ParsedRustFile], ctx: &ContextDependencyGraph) -> Vec<N
             if prefix.is_empty() {
                 continue;
             }
-            if let Some(resolved) = crate::graph::orphan_unit::extract::resolve_rust_prefix_from(
+            if let Some(resolved) = resolve_rust_prefix_from(
                 &prefix,
                 module.as_deref(),
                 &prod,

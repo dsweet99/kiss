@@ -3,7 +3,7 @@ use crate::parsing::ParsedFile;
 use crate::violation::Violation;
 use tree_sitter::{Node, TreeCursor};
 
-use super::{comment_violation, doc_violation, skip_test_only_line};
+use super::violations::{comment_violation, doc_violation, skip_test_only_line};
 
 pub(super) fn append_python_comment_violations(
     parsed: &ParsedFile,

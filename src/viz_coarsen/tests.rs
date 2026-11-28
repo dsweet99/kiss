@@ -27,7 +27,7 @@ fn test_should_use_fast_coarsen_regressions() {
 
 #[test]
 fn test_coarsen_private_helpers_part1() {
-    let _ = stable_fnv1a_64("x");
+    let _ = super::paths::stable_fnv1a_64("x");
     assert_eq!(target_node_count(10, 0.0), 1);
 
     let nodes: Vec<String> = vec!["a".into(), "b".into()];

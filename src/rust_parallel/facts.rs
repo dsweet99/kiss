@@ -6,7 +6,7 @@ use crate::code_roles::{SourceRoleIndex, is_test_only_file, production_line_coun
 use crate::compute_rust_file_metrics_with_roles;
 use crate::config::Config;
 use crate::duplication::{
-    CodeChunk, DuplicationConfig, cluster_duplicates_from_chunks,
+    CodeChunk, DuplicateCluster, DuplicationConfig, cluster_duplicates_from_chunks,
     extract_rust_chunks_for_duplication_with_roles,
 };
 use crate::gate_config::GateConfig;
@@ -19,8 +19,19 @@ use crate::rust_units::extract_rust_code_units;
 use crate::violation::Violation;
 use crate::{RoleBuildError, RustFileMetrics};
 
-use super::ParallelRustOutput;
 use super::pool::Pool;
+
+pub struct ParallelRustOutput {
+    pub sources: Vec<(PathBuf, String)>,
+    pub roles: SourceRoleIndex,
+    pub units: usize,
+    pub stmts: usize,
+    pub viols: Vec<Violation>,
+    pub comments: Vec<Violation>,
+    pub docs: Vec<Violation>,
+    pub graph: Option<DependencyGraph>,
+    pub dups: Vec<DuplicateCluster>,
+}
 
 pub(super) struct FileFacts {
     units: usize,

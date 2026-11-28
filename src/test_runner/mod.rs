@@ -12,9 +12,12 @@ pub(crate) mod lang_iface;
 pub(crate) mod lang_python;
 pub(crate) mod lang_rust;
 pub(crate) mod language_keyed;
+mod planned_build;
 mod planned_selectors;
 mod run_logic;
 mod runners;
+mod run_args;
+mod runner_util;
 mod rust_batch_interrupt;
 mod rust_report_id_cache;
 mod selector_ids;
@@ -33,10 +36,14 @@ pub(crate) use planned_selectors::{PlannedSelectors, SelectorRunOptions, empty_p
 pub(crate) use planned_selectors::{
     apply_cold_initialization_population, apply_force_all_population,
 };
+pub(crate) use run_args::{emit_stage_time, emit_test_progress, emit_test_status, test_state_dir};
+pub use run_args::{RunTestCmdArgs, RunTestOnceOutcome};
 pub(crate) use rust_batch_interrupt::consume_rust_batch_interrupted;
 
+#[cfg(test)]
 use kiss::Language;
 
+#[cfg(test)]
 use crate::bin_cli::args::TestInvocation;
 #[cfg(test)]
 pub(crate) use run_logic::run_selectors;
@@ -66,32 +73,6 @@ impl Drop for TestEnvVarGuard {
     }
 }
 
-pub struct RunTestCmdArgs<'a> {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub invocation: TestInvocation,
-    pub(crate) target_request: target_request::TargetRequest,
-    pub main_branch_cli: Option<&'a str>,
-    pub base_branch_cli: Option<&'a str>,
-    pub dry_run: bool,
-    pub force_rerun: bool,
-    pub metrics: bool,
-    pub jobs: usize,
-    pub extras: language_keyed::LanguageKeyed<&'a [String]>,
-    pub config_main_branch: Option<&'a str>,
-    pub gate_config: kiss::GateConfig,
-    pub(crate) doubles: Option<std::sync::Arc<pipeline::PipelineDoubles>>,
-}
-
-impl RunTestCmdArgs<'_> {
-    pub(crate) fn lang_filter(&self) -> Option<Language> {
-        self.target_request.language()
-    }
-
-    pub(crate) fn ignore(&self) -> &[String] {
-        &self.target_request.ignore
-    }
-}
-
 #[cfg(test)]
 impl RunTestCmdArgs<'_> {
     pub(crate) fn set_invocation(&mut self, invocation: TestInvocation) {
@@ -118,13 +99,6 @@ impl RunTestCmdArgs<'_> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum RunTestOnceOutcome {
-    Code(i32),
-    Interrupted,
-    EngineError(String),
-}
-
 #[cfg(test)]
 pub fn run_test(a: RunTestCmdArgs<'_>) -> i32 {
     match run_test_once(a) {
@@ -132,25 +106,6 @@ pub fn run_test(a: RunTestCmdArgs<'_>) -> i32 {
         RunTestOnceOutcome::Interrupted => 130,
         RunTestOnceOutcome::EngineError(_) => 1,
     }
-}
-
-pub(crate) fn test_state_dir(repo_root: &std::path::Path) -> std::path::PathBuf {
-    kiss::test_state_dir(repo_root)
-}
-
-pub(crate) fn emit_test_progress(message: &str) {
-    emit_test_status(message);
-}
-
-pub(crate) fn emit_test_status(message: &str) {
-    kiss::test_progress::emit_progress(message);
-}
-
-pub(crate) fn emit_stage_time(stage: &str, duration: std::time::Duration) {
-    emit_test_progress(&format!(
-        "kiss test: stage {stage} {}ms",
-        duration.as_millis()
-    ));
 }
 
 pub(crate) fn run_test_once(a: RunTestCmdArgs<'_>) -> RunTestOnceOutcome {

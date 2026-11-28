@@ -2,11 +2,12 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
 
 pub(crate) use crate::rpytest_runner::forkserver_controller_runtime::ForkserverController;
 #[cfg(test)]
-pub(crate) use crate::rpytest_runner::forkserver_wire::{WireArtifact, WireRequest, WireResponse};
+pub(crate) use crate::rpytest_runner::forkserver_wire::{
+    WireArtifact, WireRequest, WireResponse, duration_millis_u64,
+};
 
 use crate::rpytest_runner::{PytestBootstrap, PytestRunError, PytestRunOutcome, PytestRunRequest};
 
@@ -38,7 +39,7 @@ impl ForkserverPytestRunner {
         reqs: Vec<PytestRunRequest>,
         max_jobs: usize,
     ) -> Vec<Result<PytestRunOutcome, PytestRunError>> {
-        crate::rpytest_runner::runner::collect_bounded_results(
+        crate::rpytest_runner::types::collect_bounded_results(
             reqs,
             max_jobs,
             |reqs, max_jobs, on_complete| {
@@ -71,10 +72,6 @@ impl ForkserverPytestRunner {
             on_complete(index, result);
         }
     }
-}
-
-pub fn forkserver_pytest_runner() -> crate::rpytest_runner::PytestRunner {
-    crate::rpytest_runner::PytestRunner::forkserver()
 }
 
 pub(crate) fn spawn_forkserver_worker(
@@ -289,10 +286,6 @@ fn run_module_with_reused_controller(
                 .collect()
         }
     }
-}
-
-pub(crate) fn duration_millis_u64(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn module_key(nodeid: &str) -> &str {

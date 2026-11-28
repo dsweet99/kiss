@@ -319,6 +319,7 @@ fn rust_imports_and_push_include_edges() {
         use_spans: vec![],
         path_spans: vec![],
         use_bindings: vec![],
+        inline_scopes: vec![],
         mod_spans: vec![],
         include_spans: vec![],
     };

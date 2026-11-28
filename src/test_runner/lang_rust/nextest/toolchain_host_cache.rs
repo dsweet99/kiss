@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{PersistedToolIdentityCacheKey, RustToolchain, ToolIdentityCacheKey};
+use super::key::{PersistedToolIdentityCacheKey, RustToolchain, ToolIdentityCacheKey};
 
 const HOST_TOOL_VERSIONS_SCHEMA: &str = "rust-host-toolchain-versions-v1";
 const HOST_TOOL_VERSIONS_CAP: usize = 32;

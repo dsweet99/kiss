@@ -1,12 +1,13 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 mod proc;
 #[cfg(unix)]
 mod zygote;
 
+pub(crate) use proc::ForkserverController;
 pub use proc::cancel_active_forkservers;
 
 #[cfg(unix)]
@@ -20,7 +21,7 @@ use crate::rpytest_runner::forkserver_wire::{
     WireBootstrap, WireBootstrapResult, WireCollect, WireCollectResult, WireModuleRequest,
     WireModuleResponse, WireRequest, WireResponse, WireShutdown,
 };
-use crate::rpytest_runner::runner::validate_request;
+use crate::rpytest_runner::types::validate_request;
 use crate::rpytest_runner::{PytestBootstrap, PytestRunError, PytestRunOutcome, PytestRunRequest};
 
 #[cfg(test)]
@@ -47,18 +48,6 @@ pub(crate) struct ForkserverCollect {
     pub(crate) pytest_version: String,
     pub(crate) executable: String,
     pub(crate) pytest_file: String,
-}
-
-pub(crate) struct ForkserverController {
-    pub(crate) python: PathBuf,
-    pub(crate) bootstrap: PytestBootstrap,
-    pid: u32,
-    owned: Option<Child>,
-    stdin: Box<dyn Write + Send>,
-    stdout: BufReader<Box<dyn Read + Send>>,
-    next_id: u64,
-    shutting_down: bool,
-    scratch: Option<PathBuf>,
 }
 
 impl ForkserverController {

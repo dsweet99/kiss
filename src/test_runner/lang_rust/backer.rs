@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::test_runner::lang_iface::KernelRules;
 use crate::test_runner::test_selection::{ChangedDiff, LanguagePlanner, TestSelector};
 
 pub(crate) struct RustBackerInput<'a> {
@@ -50,8 +51,7 @@ impl LanguagePlanner for RustModule {
     }
 
     fn discover_universe(&self) -> Result<Vec<TestSelector>, String> {
-        let ids = crate::test_runner::lang_registry::rules_for(kiss::Language::Rust)
-            .list_workspace_selectors(&self.repo_root, &self.ignore, &[])?;
+        let ids = crate::test_runner::lang_rust::RustKernelRules.list_workspace_selectors(&self.repo_root, &self.ignore, &[])?;
         Ok(ids
             .into_iter()
             .map(|id| TestSelector::new(kiss::Language::Rust, id))

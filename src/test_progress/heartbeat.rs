@@ -2,6 +2,32 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+static PROGRESS_LOCK: Mutex<()> = Mutex::new(());
+
+pub fn emit_progress(message: &str) {
+    note_progress();
+    note_work_status(message);
+    crate::watch_report::record_watch_report_line(message);
+    let _guard = PROGRESS_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    #[cfg(unix)]
+    {
+        let mut line = Vec::with_capacity(message.len() + 1);
+        line.extend_from_slice(message.as_bytes());
+        line.push(b'\n');
+        unsafe {
+            let _ = libc::write(libc::STDOUT_FILENO, line.as_ptr().cast(), line.len());
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        use std::io::Write;
+        println!("{message}");
+        let _ = std::io::stdout().flush();
+    }
+}
+
 pub const STAGE_HEARTBEAT: Duration = Duration::from_millis(500);
 const WATCHDOG_POLL: Duration = Duration::from_millis(20);
 const DEFAULT_WORK_KIND: &str = "working";
@@ -157,7 +183,7 @@ impl ProgressWatchdog {
                 }
                 if silence_exceeds_heartbeat() {
                     let status = format_generic_status();
-                    super::emit_progress(&status);
+                    emit_progress(&status);
                 }
             }
         });

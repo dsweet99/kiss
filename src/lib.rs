@@ -50,6 +50,7 @@ pub mod test_refs;
 pub mod test_section_config;
 pub mod test_state_lock;
 pub(crate) mod test_toml;
+mod test_section_toml;
 pub mod units;
 pub mod watch_report;
 

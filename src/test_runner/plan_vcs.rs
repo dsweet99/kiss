@@ -1,7 +1,7 @@
 use kiss::Language;
 
 use super::runners;
-use super::{PlannedSelectors, planned_from_selector_plan};
+use super::super::planned_selectors::{PlannedSelectors, planned_from_selector_plan};
 use crate::test_git::TestChangeMode;
 
 pub(crate) struct PlanSelectorsRequest<'a> {

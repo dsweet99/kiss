@@ -1,7 +1,4 @@
-use crate::config::ConfigError;
 use crate::test_cache_policy::TestCachePolicy;
-use std::path::Path;
-use std::sync::Mutex;
 
 #[derive(Debug, Clone)]
 pub struct TestSectionConfig {
@@ -74,96 +71,6 @@ impl TestSectionConfig {
         ignore.extend(cli_ignore.iter().cloned());
         crate::discovery::merge_check_ignore_prefixes(&ignore)
     }
-
-    pub fn load() -> Self {
-        let mut c = Self::default();
-        let path = crate::config::active_kissconfig_path();
-        if let Ok(s) = std::fs::read_to_string(&path) {
-            merge_from_toml(&mut c, &s, path.parent());
-        }
-        c
-    }
-
-    pub fn try_load() -> Result<Self, ConfigError> {
-        let mut c = Self::default();
-        let path = crate::config::active_kissconfig_path();
-        if let Ok(s) = std::fs::read_to_string(&path) {
-            c.try_merge_from_toml(&s, path.parent())?;
-        }
-        Ok(c)
-    }
-
-    pub fn load_from(path: &Path) -> Self {
-        let mut c = Self::load();
-        if let Ok(s) = std::fs::read_to_string(path) {
-            merge_from_toml(&mut c, &s, path.parent());
-        }
-        c
-    }
-
-    pub fn try_load_from(path: &Path) -> Result<Self, ConfigError> {
-        let mut c = Self::try_load()?;
-        let s = std::fs::read_to_string(path).map_err(|e| ConfigError::IoError {
-            path: path.display().to_string(),
-            message: e.to_string(),
-        })?;
-        c.try_merge_from_toml(&s, path.parent())?;
-        Ok(c)
-    }
-
-    pub fn try_load_path_only(path: &Path) -> Result<Self, ConfigError> {
-        let mut c = Self::default();
-        if !path.exists() {
-            return Ok(c);
-        }
-        let s = std::fs::read_to_string(path).map_err(|e| ConfigError::IoError {
-            path: path.display().to_string(),
-            message: e.to_string(),
-        })?;
-        c.try_merge_from_toml(&s, path.parent())?;
-        Ok(c)
-    }
-
-    fn try_merge_from_toml(
-        &mut self,
-        toml_str: &str,
-        repo_root: Option<&Path>,
-    ) -> Result<(), ConfigError> {
-        let value = toml_str
-            .parse::<toml::Table>()
-            .map_err(|e| ConfigError::ParseError {
-                message: e.to_string(),
-            })?;
-        if let Some(t) = value.get("test").and_then(|v| v.as_table()) {
-            crate::test_toml::merge_test_table_strict(t, None, Some(self), repo_root)?;
-        }
-        crate::test_toml::apply_language_job_keys_strict(self, &value)
-    }
-}
-
-fn merge_from_toml(config: &mut TestSectionConfig, toml_str: &str, repo_root: Option<&Path>) {
-    let Some(value) = parse_table_memoized(toml_str) else {
-        return;
-    };
-    if let Some(t) = value.get("test").and_then(|v| v.as_table()) {
-        crate::test_toml::merge_test_table_lenient(t, None, Some(config), repo_root);
-    }
-    crate::test_toml::apply_language_job_keys_lenient(config, &value);
-}
-
-fn parse_table_memoized(toml_str: &str) -> Option<toml::Table> {
-    static LAST: Mutex<Option<(String, toml::Table)>> = Mutex::new(None);
-    if let Ok(last) = LAST.lock()
-        && let Some((text, table)) = last.as_ref()
-        && text == toml_str
-    {
-        return Some(table.clone());
-    }
-    let table = toml_str.parse::<toml::Table>().ok()?;
-    if let Ok(mut last) = LAST.lock() {
-        *last = Some((toml_str.to_string(), table.clone()));
-    }
-    Some(table)
 }
 
 #[cfg(test)]

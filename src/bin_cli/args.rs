@@ -55,16 +55,6 @@ pub fn parse_language(s: &str) -> Result<Language, String> {
     }
 }
 
-pub fn parse_positive_usize(s: &str) -> Result<usize, String> {
-    let value = s
-        .parse::<usize>()
-        .map_err(|_| format!("expected a positive integer, got '{s}'"))?;
-    if value == 0 {
-        return Err("expected a positive integer, got '0'".to_string());
-    }
-    Ok(value)
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TestInvocation {
     Commit,

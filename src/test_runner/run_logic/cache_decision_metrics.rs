@@ -1,6 +1,5 @@
 use kiss::rpytest_runner::TestStatus;
 
-use super::metrics::{LocalRubricMetrics, rust_cache_unstored};
 use super::runners::SelectorExecutionSummary;
 
 macro_rules! println {
@@ -25,35 +24,6 @@ pub(crate) struct CacheDecisionMetrics {
 }
 
 impl CacheDecisionMetrics {
-    pub(crate) fn from_rubric(metrics: &LocalRubricMetrics) -> Self {
-        let python_fresh = metrics.python.summary.cache_unstored;
-        let observed = kiss::subprocess_observer::subprocess_observer_snapshot();
-        Self {
-            fresh_executions: rust_cache_unstored(metrics) + python_fresh,
-            cache_hits: metrics.python.summary.cache_hits
-                + metrics.rust_population.summary.cache_hits
-                + metrics.rust_final.summary.cache_hits,
-            pytest_invocations: prefer_observed(
-                observed.pytest_invocations,
-                one_if_positive(python_fresh),
-            ),
-            nextest_invocations: prefer_observed(
-                observed.nextest_invocations,
-                one_if_positive(rust_cache_unstored(metrics)),
-            ),
-            discovered_python: metrics.selected_python,
-            discovered_rust: metrics.rust_final_selectors,
-            changed_source: metrics.rust_vcs_source_paths,
-            population_required: metrics.python_population_required
-                || metrics.rust_population_required,
-            prior_failures: metrics.prior_failures,
-            forced: metrics.forced,
-            gate_reclassified: gate_reclassified_count(&metrics.python.summary)
-                + gate_reclassified_count(&metrics.rust_population.summary)
-                + gate_reclassified_count(&metrics.rust_final.summary),
-        }
-    }
-
     pub(crate) fn print(&self) {
         println!("fresh_executions={}", self.fresh_executions);
         println!("cache_hits={}", self.cache_hits);
@@ -69,15 +39,15 @@ impl CacheDecisionMetrics {
     }
 }
 
-fn one_if_positive(count: usize) -> usize {
+pub(super) fn one_if_positive(count: usize) -> usize {
     if count > 0 { 1 } else { 0 }
 }
 
-fn prefer_observed(observed: usize, inferred: usize) -> usize {
+pub(super) fn prefer_observed(observed: usize, inferred: usize) -> usize {
     if observed > 0 { observed } else { inferred }
 }
 
-fn gate_reclassified_count(summary: &SelectorExecutionSummary) -> usize {
+pub(super) fn gate_reclassified_count(summary: &SelectorExecutionSummary) -> usize {
     summary
         .raw_statuses
         .iter()

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::analyze::focus::{FocusFilter, build_focus_filter, gather_files};
 use crate::analyze::options::{AnalyzeOptions, AnalyzeResult};
@@ -28,6 +28,20 @@ fn try_cache_hit(
         .map(|ok| AnalyzeResult { success: ok })
 }
 
+pub(crate) const SHARD_ENV: &str = "KISS_CHECK_GATHER_ROOTS";
+
+pub(crate) fn gather_roots_from_env() -> Option<Vec<PathBuf>> {
+    let raw = std::env::var_os(SHARD_ENV)?;
+    let text = raw.to_string_lossy();
+    let roots: Vec<PathBuf> = text
+        .split('\n')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    if roots.is_empty() { None } else { Some(roots) }
+}
+
 pub fn run_analyze(opts: &AnalyzeOptions<'_>) -> bool {
     run_analyze_with_result(opts).success
 }
@@ -36,7 +50,7 @@ pub fn run_analyze_with_result(opts: &AnalyzeOptions<'_>) -> AnalyzeResult {
     let t0 = std::time::Instant::now();
     let universe_root = Path::new(opts.universe);
     let (py_files, rs_files) =
-        if let Some(roots) = crate::bin_cli::check_shards::gather_roots_from_env() {
+        if let Some(roots) = gather_roots_from_env() {
             let root_strings: Vec<String> = roots
                 .iter()
                 .map(|p| p.to_string_lossy().into_owned())

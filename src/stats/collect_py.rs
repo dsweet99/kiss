@@ -1,5 +1,44 @@
 use super::metric_stats::MetricStats;
-use crate::py_metrics::PyWalkAction;
+use crate::parsing::ParsedFile;
+use crate::py_metrics::{PyWalkAction, compute_file_metrics, walk_py_ast};
+use rayon::prelude::*;
+
+impl MetricStats {
+    pub fn collect(parsed_files: &[&ParsedFile]) -> Self {
+        parsed_files
+            .par_iter()
+            .map(|parsed| {
+                let mut stats = Self::default();
+                let fm = compute_file_metrics(parsed);
+                stats.statements_per_file.push(fm.statements);
+                stats.lines_per_file.push(parsed.source.lines().count());
+                stats.functions_per_file.push(fm.functions);
+                stats.interface_types_per_file.push(fm.interface_types);
+                stats.concrete_types_per_file.push(fm.concrete_types);
+
+                let fname = parsed
+                    .path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("");
+                if fname != "__init__.py" {
+                    stats.imported_names_per_file.push(fm.imports);
+                }
+                let mut visitor = StatsVisitor { stats: &mut stats };
+                walk_py_ast(
+                    parsed.tree.root_node(),
+                    &parsed.source,
+                    &mut |a| visitor.process(a),
+                    false,
+                );
+                stats
+            })
+            .reduce(Self::default, |mut a, b| {
+                a.merge(b);
+                a
+            })
+    }
+}
 
 pub(crate) struct StatsVisitor<'a> {
     pub(crate) stats: &'a mut MetricStats,

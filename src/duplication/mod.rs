@@ -10,7 +10,7 @@ mod extraction;
 mod tests;
 
 pub use crate::minhash::MinHashSignature;
-pub use clustering::{DuplicateCluster, cluster_duplicates};
+pub use clustering::{DuplicateCluster, DuplicatePair, cluster_duplicates};
 pub use extraction::{
     CodeChunk, extract_chunks_for_duplication, extract_chunks_for_duplication_with_roles,
     extract_rust_chunks_for_duplication, extract_rust_chunks_for_duplication_with_roles,
@@ -32,13 +32,6 @@ impl Default for DuplicationConfig {
             min_similarity: crate::defaults::duplication::MIN_SIMILARITY,
         }
     }
-}
-
-#[derive(Debug)]
-pub struct DuplicatePair {
-    pub chunk1: CodeChunk,
-    pub chunk2: CodeChunk,
-    pub similarity: f64,
 }
 
 pub(crate) use clustering::cmp_chunk_key;

@@ -2,8 +2,15 @@ use kiss::check_universe_cache::FullCheckCache;
 use rayon::prelude::*;
 use std::path::PathBuf;
 
-use super::fnv1a64;
 use super::path_helpers::load_full_cache;
+
+pub fn fnv1a64(mut h: u64, bytes: &[u8]) -> u64 {
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
 
 fn content_digest(bytes: &[u8]) -> u64 {
     fnv1a64(0, bytes)

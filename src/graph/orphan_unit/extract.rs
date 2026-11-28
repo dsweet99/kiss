@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+pub(super) use super::types::NamedBind;
+use super::name_refs::{resolve_rust_prefix_from, rust_last_index};
 use crate::graph::orphan_unit::UnitRef;
 use crate::graph::{
     ContextDependencyGraph, extract_imports_spanned, module_name_for_path, qualified_module_name,
@@ -42,13 +44,6 @@ pub(super) fn collect_units(py: &[ParsedFile], rs: &[ParsedRustFile]) -> Vec<Uni
         }
     }
     out
-}
-
-pub(super) struct NamedBind {
-    pub file: PathBuf,
-    pub line: usize,
-    pub target_module: String,
-    pub last: String,
 }
 
 pub(super) fn collect_binds(
@@ -125,49 +120,6 @@ fn rust_binds(rs: &[ParsedRustFile], ctx: &ContextDependencyGraph) -> Vec<NamedB
         }
     }
     out
-}
-
-pub(super) fn rust_last_index(
-    prod: &crate::graph::DependencyGraph,
-) -> HashMap<String, Vec<String>> {
-    let mut idx: HashMap<String, Vec<String>> = HashMap::new();
-    for name in prod.nodes.keys() {
-        let last = name.rsplit('.').next().unwrap_or(name);
-        idx.entry(last.to_string()).or_default().push(name.clone());
-    }
-    for names in idx.values_mut() {
-        names.sort();
-        names.dedup();
-    }
-    idx
-}
-
-pub(super) fn resolve_rust_prefix_from(
-    prefix: &str,
-    current: Option<&str>,
-    prod: &crate::graph::DependencyGraph,
-    last_idx: &HashMap<String, Vec<String>>,
-) -> Option<String> {
-    if let Some(cur) = current {
-        let rel = format!("{cur}.{prefix}");
-        if prod.nodes.contains_key(&rel) {
-            return Some(rel);
-        }
-    }
-    resolve_rust_prefix_indexed(prefix, prod, last_idx)
-}
-
-fn resolve_rust_prefix_indexed(
-    prefix: &str,
-    prod: &crate::graph::DependencyGraph,
-    last_idx: &HashMap<String, Vec<String>>,
-) -> Option<String> {
-    if prod.nodes.contains_key(prefix) {
-        return Some(prefix.to_string());
-    }
-    let last = prefix.rsplit('.').next().unwrap_or(prefix);
-    let hits = last_idx.get(last)?;
-    (hits.len() == 1).then(|| hits[0].clone())
 }
 
 fn split_nested(spec: &str) -> Option<(String, String)> {

@@ -10,8 +10,7 @@ use std::os::unix::net::UnixStream;
 use crate::rpytest_runner::forkserver_controller::FORKSERVER_CONTROLLER;
 use crate::rpytest_runner::{PytestBootstrap, PytestRunError};
 
-use super::proc;
-use super::ForkserverController;
+use super::proc::{self, ForkserverController};
 
 pub(super) fn start_from_zygote(
     python: &Path,

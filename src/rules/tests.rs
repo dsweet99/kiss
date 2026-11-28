@@ -1,3 +1,4 @@
+use super::spec::ThresholdValue;
 use super::*;
 
 #[test]

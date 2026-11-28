@@ -3,6 +3,13 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[derive(Debug)]
+pub struct DuplicatePair {
+    pub chunk1: CodeChunk,
+    pub chunk2: CodeChunk,
+    pub similarity: f64,
+}
+
 pub(super) struct UnionFind {
     parent: Vec<usize>,
 }
@@ -102,7 +109,7 @@ pub(super) fn sort_clusters_deterministic(clusters: &mut [DuplicateCluster]) {
 }
 
 pub fn cluster_duplicates(
-    pairs: &[super::DuplicatePair],
+    pairs: &[DuplicatePair],
     chunks: &[CodeChunk],
 ) -> Vec<DuplicateCluster> {
     if pairs.is_empty() || chunks.len() < 2 {

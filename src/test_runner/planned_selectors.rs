@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::RunTestCmdArgs;
-use super::target_request::{GitFocus, TargetFocus};
+pub(crate) use super::planned_build::{
+    apply_cold_initialization_population, apply_force_all_population, planned_current,
+    planned_from_selector_plan, should_force_cold_initialization,
+};
 
 #[derive(Clone)]
 pub(crate) struct PlannedSelectors {
@@ -51,61 +53,7 @@ pub(crate) struct SelectorRunOptions<'a> {
     pub gate: kiss::GateConfig,
 }
 
-pub(crate) fn should_force_cold_initialization(
-    a: &RunTestCmdArgs<'_>,
-    repo_root: &std::path::Path,
-) -> bool {
-    matches!(
-        super::target_request::request_from_run_args(a).focus,
-        TargetFocus::Git(
-            GitFocus::AutomaticBase
-                | GitFocus::ExplicitBase { .. }
-                | GitFocus::DefaultMain
-                | GitFocus::ConfiguredMain { .. }
-                | GitFocus::ExplicitMain { .. }
-        )
-    ) && !a.dry_run
-        && !a.force_rerun
-        && !a.metrics
-        && !crate::test_runner::lang_registry::languages()
-            .into_iter()
-            .any(|language| {
-                crate::test_runner::lang_registry::rules_for(language)
-                    .extras_block_cold_population(a.extras.get(language))
-            })
-        && a.ignore().is_empty()
-        && a.lang_filter().is_none()
-        && !crate::test_runner::test_state_dir(repo_root).exists()
-}
-
-pub(crate) fn apply_cold_initialization_population(
-    a: &RunTestCmdArgs<'_>,
-    planned: &mut PlannedSelectors,
-) {
-    if !should_force_cold_initialization(a, &planned.repo_root) {
-        return;
-    }
-    planned.population_required =
-        crate::test_runner::language_keyed::LanguageKeyed::from_fn(|_| true);
-}
-
-pub(crate) fn apply_force_all_population(a: &RunTestCmdArgs<'_>, planned: &mut PlannedSelectors) {
-    if !a.force_rerun {
-        return;
-    }
-    if !matches!(
-        super::target_request::request_from_run_args(a).focus,
-        TargetFocus::Workspace
-    ) {
-        return;
-    }
-    for language in crate::test_runner::lang_registry::languages() {
-        if language.allowed_by(a.lang_filter()) && !planned.sel.get(language).is_empty() {
-            *planned.population_required.get_mut(language) = true;
-        }
-    }
-}
-
 #[cfg(test)]
 #[path = "planned_selectors_test.rs"]
 mod tests;
+

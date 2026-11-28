@@ -9,6 +9,19 @@ use kiss::{Config, GateConfig, Language, compute_summaries, format_stats_table};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+pub struct RunStatsArgs<'a> {
+    pub paths: &'a [String],
+    pub lang_filter: Option<Language>,
+    pub ignore: &'a [String],
+    pub all: Option<usize>,
+    pub table: bool,
+    pub py_config: &'a Config,
+    pub rs_config: &'a Config,
+    pub gate_config: &'a GateConfig,
+    pub language_tables: kiss::LanguageTablesPresent,
+    pub config: Option<&'a std::path::Path>,
+}
+
 struct StatsSummaryInput<'a> {
     paths: &'a [String],
     py_files: &'a [PathBuf],
@@ -21,7 +34,7 @@ struct StatsSummaryInput<'a> {
     config: Option<&'a Path>,
 }
 
-pub fn run_stats_summary(args: &super::RunStatsArgs<'_>) -> i32 {
+pub fn run_stats_summary(args: &RunStatsArgs<'_>) -> i32 {
     let paths = args.paths;
     let lang_filter = args.lang_filter;
     let ignore = args.ignore;

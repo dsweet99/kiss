@@ -55,6 +55,7 @@ pub(crate) struct RustImports {
     pub(crate) use_spans: Vec<(String, String, SourceSpan)>,
     pub(crate) path_spans: Vec<PathRef>,
     pub(crate) use_bindings: Vec<UseBinding>,
+    pub(crate) inline_scopes: Vec<String>,
     pub(crate) mod_spans: Vec<(String, String, Option<String>, SourceSpan)>,
     pub(crate) include_spans: Vec<(String, String, SourceSpan)>,
 }
@@ -85,6 +86,7 @@ pub(crate) fn extract_rust_imports(ast: &syn::File) -> RustImports {
         use_spans,
         path_spans: path_refs::collect_path_refs(ast),
         use_bindings: module_bindings::collect_use_bindings(ast),
+        inline_scopes: module_bindings::collect_inline_scopes(ast),
         mod_spans,
         include_spans,
     }
@@ -103,6 +105,7 @@ mod touch_witness {
                 use_spans: vec![],
                 path_spans: vec![],
                 use_bindings: vec![],
+                inline_scopes: vec![],
                 mod_spans: vec![],
                 include_spans: vec![],
             }

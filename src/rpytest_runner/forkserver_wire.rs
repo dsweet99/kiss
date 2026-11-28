@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -78,7 +79,7 @@ impl WireRequest {
                 .collect(),
             timeout_ms: req
                 .timeout
-                .map(crate::rpytest_runner::forkserver::duration_millis_u64),
+                .map(duration_millis_u64),
         }
     }
 }
@@ -142,4 +143,8 @@ impl WireResponse {
             ))),
         }
     }
+}
+
+pub(crate) fn duration_millis_u64(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }

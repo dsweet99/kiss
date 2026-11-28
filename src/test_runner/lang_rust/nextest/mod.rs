@@ -1,3 +1,4 @@
+#[cfg(test)]
 use std::path::Path;
 
 mod config;
@@ -13,17 +14,9 @@ mod toolchain;
 pub(crate) use holding::holding_records;
 pub(crate) use list::list_tests;
 pub(crate) use records::record_identity;
-pub(crate) use run::cancel_active_run;
+pub(crate) use run::{RunRequest, cancel_active_run};
 
 use crate::test_runner::runners::{SelectorExecutionRecord, SelectorExecutionSummary};
-
-pub(crate) struct RunRequest<'a> {
-    pub(crate) repo_root: &'a Path,
-    pub(crate) selectors: &'a [String],
-    pub(crate) extras: &'a [String],
-    pub(crate) jobs: usize,
-    pub(crate) gate: &'a kiss::GateConfig,
-}
 
 /// True when some stored Rust record was made under the repo's current identity.
 #[cfg(test)]

@@ -1,12 +1,15 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::enumerate_tests_in_changed_files;
 #[path = "decision_prior.rs"]
 mod decision_prior;
 use crate::test_runner::lang_rust::plan_inputs as decision_rust_paths;
 #[path = "importer_select.rs"]
 mod importer_select;
+use importer_select::extend_tagged;
+pub(crate) use importer_select::{
+    ChangedTestSelectors, changed_test_selectors_by_language, split_source_paths,
+};
 use crate::test_runner::test_selection::{
     ChangedSource, LanguagePlanner, SelectionBasis, SelectionEngine, TestSelector,
 };
@@ -264,50 +267,6 @@ fn changed_sources_for_engine(
         .collect()
 }
 
-pub(crate) type ChangedTestSelectors = LanguageKeyed<Vec<TestSelector>>;
-
-fn extend_tagged(to: &mut ChangedTestSelectors, ids: LanguageKeyed<Vec<String>>) {
-    let mut ids = ids;
-    for language in crate::test_runner::lang_registry::languages() {
-        to.get_mut(language).extend(
-            std::mem::take(ids.get_mut(language))
-                .into_iter()
-                .map(|id| TestSelector::new(language, id)),
-        );
-    }
-}
-
-fn changed_file_ids(tests: &super::ChangedFileTests) -> LanguageKeyed<Vec<String>> {
-    LanguageKeyed {
-        python: tests.python_nodeids.iter().cloned().collect(),
-        rust: tests
-            .rust_tests
-            .iter()
-            .filter(|(path, _)| kiss::Language::is_rust_path(path))
-            .map(|(_, id)| id.clone())
-            .collect(),
-    }
-}
-
-pub(crate) fn changed_test_selectors_by_language(
-    repo_root: &Path,
-    test_paths: &[PathBuf],
-    ignore: &[String],
-) -> Result<ChangedTestSelectors, String> {
-    let enumerated = enumerate_tests_in_changed_files(repo_root, test_paths)?;
-    let mut changed = ChangedTestSelectors::default();
-    extend_tagged(&mut changed, changed_file_ids(&enumerated));
-    importer_select::expand_unresolved_test_helpers(
-        repo_root,
-        test_paths,
-        ignore,
-        &enumerated,
-        &mut changed,
-    )?;
-    importer_select::append_importer_tests(repo_root, ignore, test_paths, &mut changed)?;
-    Ok(changed)
-}
-
 fn keyed_selectors(selectors: &[TestSelector]) -> LanguageKeyed<Vec<String>> {
     let mut keyed = LanguageKeyed::<BTreeSet<String>>::default();
     for selector in selectors {
@@ -320,13 +279,6 @@ fn keyed_selectors(selectors: &[TestSelector]) -> LanguageKeyed<Vec<String>> {
 fn selectors_by_language(selectors: &[TestSelector]) -> (Vec<String>, Vec<String>) {
     let keyed = keyed_selectors(selectors);
     (keyed.python, keyed.rust)
-}
-
-pub(crate) fn split_source_paths(source_paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    source_paths
-        .iter()
-        .cloned()
-        .partition(|path| !super::is_rust_planning_source_path(path))
 }
 
 #[cfg(test)]

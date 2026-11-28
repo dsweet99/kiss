@@ -1,13 +1,64 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::ChangedTestSelectors;
+use crate::test_runner::test_selection::TestSelector;
 use crate::test_runner::language_keyed::LanguageKeyed;
 use kiss::{
     ContextDependencyGraph, ParsedFile, ParsedRustFile, module_name_for_path, path_for_module_name,
 };
 
-use super::super::ChangedFileTests;
+use super::super::{ChangedFileTests, enumerate_tests_in_changed_files};
+
+pub(crate) type ChangedTestSelectors = LanguageKeyed<Vec<TestSelector>>;
+
+pub(super) fn extend_tagged(to: &mut ChangedTestSelectors, ids: LanguageKeyed<Vec<String>>) {
+    let mut ids = ids;
+    for language in crate::test_runner::lang_registry::languages() {
+        to.get_mut(language).extend(
+            std::mem::take(ids.get_mut(language))
+                .into_iter()
+                .map(|id| TestSelector::new(language, id)),
+        );
+    }
+}
+
+fn changed_file_ids(tests: &ChangedFileTests) -> LanguageKeyed<Vec<String>> {
+    LanguageKeyed {
+        python: tests.python_nodeids.iter().cloned().collect(),
+        rust: tests
+            .rust_tests
+            .iter()
+            .filter(|(path, _)| kiss::Language::is_rust_path(path))
+            .map(|(_, id)| id.clone())
+            .collect(),
+    }
+}
+
+pub(crate) fn changed_test_selectors_by_language(
+    repo_root: &Path,
+    test_paths: &[PathBuf],
+    ignore: &[String],
+) -> Result<ChangedTestSelectors, String> {
+    let enumerated = enumerate_tests_in_changed_files(repo_root, test_paths)?;
+    let mut changed = ChangedTestSelectors::default();
+    extend_tagged(&mut changed, changed_file_ids(&enumerated));
+    expand_unresolved_test_helpers(
+        repo_root,
+        test_paths,
+        ignore,
+        &enumerated,
+        &mut changed,
+    )?;
+    append_importer_tests(repo_root, ignore, test_paths, &mut changed)?;
+    Ok(changed)
+}
+
+pub(crate) fn split_source_paths(source_paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    source_paths
+        .iter()
+        .cloned()
+        .partition(|path| !super::super::is_rust_planning_source_path(path))
+}
 
 pub(super) fn expand_unresolved_test_helpers(
     repo_root: &Path,
@@ -32,7 +83,7 @@ pub(super) fn expand_unresolved_test_helpers(
                 )?;
         }
     }
-    super::extend_tagged(changed, ids);
+    extend_tagged(changed, ids);
     Ok(())
 }
 
@@ -73,7 +124,7 @@ pub(super) fn append_importer_tests(
     if !extra.is_empty() {
         let more = super::super::enumerate_tests_in_changed_files(repo_root, &extra)
             .map_err(|err| err.to_string())?;
-        super::extend_tagged(changed, super::changed_file_ids(&more));
+        extend_tagged(changed, changed_file_ids(&more));
     }
     Ok(())
 }

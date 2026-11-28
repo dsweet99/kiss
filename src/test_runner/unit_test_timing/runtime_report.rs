@@ -1,9 +1,15 @@
 use std::fmt::Write;
 use std::time::Duration;
 
+use kiss::Language;
 use kiss::stats::PercentileSummary;
 
-use super::UnitTestTiming;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct UnitTestTiming {
+    pub(crate) language: Language,
+    pub(crate) selector: String,
+    pub(crate) duration: Duration,
+}
 
 fn format_secs_from_millis(ms: usize) -> String {
     #[allow(clippy::cast_precision_loss)]

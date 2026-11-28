@@ -1,44 +1,10 @@
-use std::borrow::Cow;
-use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
 mod capture_lang;
 
-thread_local! {
-    static PROGRESS_LANG: Cell<Option<crate::Language>> = const { Cell::new(None) };
-}
-
-pub struct ProgressLanguageGuard;
-
-impl ProgressLanguageGuard {
-    pub fn enter(lang: crate::Language) -> Self {
-        PROGRESS_LANG.set(Some(lang));
-        Self
-    }
-}
-
-impl Drop for ProgressLanguageGuard {
-    fn drop(&mut self) {
-        PROGRESS_LANG.set(None);
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct WatchSuiteTotals {
-    pub passed: usize,
-    pub failed: usize,
-    pub timed_out: usize,
-    pub total_label: String,
-    pub max_pass_label: String,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WatchNamedOutcome {
-    Pass,
-    Fail,
-    Timeout,
-}
+use capture_lang::WatchReportCapture;
+pub use capture_lang::{ProgressLanguageGuard, WatchNamedOutcome, WatchSuiteTotals};
+pub(crate) use capture_lang::strip_ansi;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WatchNamed {
@@ -57,16 +23,6 @@ pub struct WatchReportTaken {
     pub lang_timed_out: [usize; 2],
 }
 
-#[derive(Default)]
-struct WatchReportCapture {
-    lines: Vec<String>,
-    totals: Option<WatchSuiteTotals>,
-    named: BTreeMap<(crate::Language, String), WatchNamedOutcome>,
-    lang_passed: [usize; 2],
-    lang_failed: [usize; 2],
-    lang_timed_out: [usize; 2],
-}
-
 fn watch_report_slot() -> &'static Mutex<Option<WatchReportCapture>> {
     static SLOT: OnceLock<Mutex<Option<WatchReportCapture>>> = OnceLock::new();
     SLOT.get_or_init(|| Mutex::new(None))
@@ -80,10 +36,6 @@ fn lock_watch_report() -> std::sync::MutexGuard<'static, Option<WatchReportCaptu
 
 pub fn begin_watch_report_capture() {
     *lock_watch_report() = Some(WatchReportCapture::default());
-}
-
-fn progress_lang() -> Option<crate::Language> {
-    PROGRESS_LANG.get()
 }
 
 pub fn record_watch_suite_totals(totals: WatchSuiteTotals) {
@@ -132,43 +84,6 @@ impl WatchReportCapture {
             lang_timed_out: self.lang_timed_out,
         }
     }
-}
-
-pub(crate) fn strip_trailing_duration(body: &str) -> &str {
-    let Some(idx) = body.rfind(" (") else {
-        return body;
-    };
-    if body.ends_with(')') {
-        &body[..idx]
-    } else {
-        body
-    }
-}
-
-pub(crate) fn strip_ansi(message: &str) -> Cow<'_, str> {
-    if !message.contains('\x1b') {
-        return Cow::Borrowed(message);
-    }
-    let mut out = String::with_capacity(message.len());
-    let mut rest = message;
-    while let Some(esc) = rest.find('\x1b') {
-        out.push_str(&rest[..esc]);
-        rest = &rest[esc..];
-        let Some(csi) = rest.strip_prefix("\x1b[") else {
-            out.push('\x1b');
-            rest = &rest[1..];
-            continue;
-        };
-        match csi.find('m') {
-            Some(end) => rest = &csi[end + 1..],
-            None => {
-                out.push('\x1b');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    Cow::Owned(out)
 }
 
 pub fn transcript_from_lines(lines: &[String]) -> Option<String> {

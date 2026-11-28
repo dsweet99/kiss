@@ -2,7 +2,8 @@ use crate::code_roles::SourceRoleIndex;
 use crate::rust_parsing::ParsedRustFile;
 use crate::violation::Violation;
 
-use super::{clap_docs, comment_violation, doc_violation, skip_test_only_line};
+use super::clap_docs;
+use super::violations::{comment_violation, doc_violation, skip_test_only_line};
 
 #[derive(Clone, Copy)]
 enum ScanMode {

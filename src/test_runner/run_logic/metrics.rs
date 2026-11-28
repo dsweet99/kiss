@@ -3,6 +3,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::runners::SelectorExecutionSummary;
+use super::cache_decision_metrics::{
+    CacheDecisionMetrics, gate_reclassified_count, one_if_positive, prefer_observed,
+};
 use super::{PlannedSelectors, SelectorRunOptions};
 
 macro_rules! println {
@@ -205,7 +208,38 @@ fn print_cache_metrics(metrics: &LocalRubricMetrics) {
         metrics.rust_concurrency_budget
     );
     println!("rust_cache_unstored={}", rust_cache_unstored(metrics));
-    super::cache_decision_metrics::CacheDecisionMetrics::from_rubric(metrics).print();
+    CacheDecisionMetrics::from_rubric(metrics).print();
+}
+
+impl CacheDecisionMetrics {
+    pub(crate) fn from_rubric(metrics: &LocalRubricMetrics) -> Self {
+        let python_fresh = metrics.python.summary.cache_unstored;
+        let observed = kiss::subprocess_observer::subprocess_observer_snapshot();
+        Self {
+            fresh_executions: rust_cache_unstored(metrics) + python_fresh,
+            cache_hits: metrics.python.summary.cache_hits
+                + metrics.rust_population.summary.cache_hits
+                + metrics.rust_final.summary.cache_hits,
+            pytest_invocations: prefer_observed(
+                observed.pytest_invocations,
+                one_if_positive(python_fresh),
+            ),
+            nextest_invocations: prefer_observed(
+                observed.nextest_invocations,
+                one_if_positive(rust_cache_unstored(metrics)),
+            ),
+            discovered_python: metrics.selected_python,
+            discovered_rust: metrics.rust_final_selectors,
+            changed_source: metrics.rust_vcs_source_paths,
+            population_required: metrics.python_population_required
+                || metrics.rust_population_required,
+            prior_failures: metrics.prior_failures,
+            forced: metrics.forced,
+            gate_reclassified: gate_reclassified_count(&metrics.python.summary)
+                + gate_reclassified_count(&metrics.rust_population.summary)
+                + gate_reclassified_count(&metrics.rust_final.summary),
+        }
+    }
 }
 
 pub(super) fn rust_cache_unstored(metrics: &LocalRubricMetrics) -> usize {

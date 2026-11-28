@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::test_runner::lang_iface::KernelRules;
 use crate::test_runner::test_selection::{ChangedDiff, LanguagePlanner, TestSelector};
 
 pub(crate) struct PythonBackerInput<'a> {
@@ -63,8 +64,7 @@ impl LanguagePlanner for PythonModule {
     }
 
     fn discover_universe(&self) -> Result<Vec<TestSelector>, String> {
-        let ids = crate::test_runner::lang_registry::rules_for(kiss::Language::Python)
-            .list_workspace_selectors(&self.repo_root, &self.ignore, &self.test_args)?;
+        let ids = crate::test_runner::lang_python::PythonKernelRules.list_workspace_selectors(&self.repo_root, &self.ignore, &self.test_args)?;
         Ok(ids
             .into_iter()
             .map(|id| TestSelector::new(kiss::Language::Python, id))

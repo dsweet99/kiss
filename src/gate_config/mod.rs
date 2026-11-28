@@ -127,7 +127,7 @@ impl GateConfig {
             merge_global_lenient(self, global);
         }
         if let Some(test) = value.get("test").and_then(|v| v.as_table()) {
-            crate::test_toml::merge_test_table_lenient(test, Some(self), None, None);
+            merge_test_table_lenient(self, test);
         }
         merge_language_caps_lenient(self, &value);
     }
@@ -149,7 +149,7 @@ impl GateConfig {
             merge_global_strict(self, global)?;
         }
         if let Some(test) = value.get("test").and_then(|v| v.as_table()) {
-            crate::test_toml::merge_test_table_strict(test, Some(self), None, None)?;
+            merge_test_table_strict(self, test)?;
         }
         merge_language_caps_strict(self, &value)?;
         Ok(())

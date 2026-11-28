@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use kiss::Language;
 
@@ -7,13 +6,6 @@ use crate::test_runner::universe_root::repository_root_for_universe;
 
 mod rust_durations;
 use rust_durations::load_rust_duration_pairs;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct UnitTestTiming {
-    pub(crate) language: Language,
-    pub(crate) selector: String,
-    pub(crate) duration: Duration,
-}
 
 pub(crate) type TimingLangInclude = crate::test_runner::language_keyed::LanguageKeyed<bool>;
 
@@ -143,7 +135,7 @@ pub(crate) fn unit_test_runtime_sec_report_for_universe(
 
 mod runtime_report;
 pub(crate) use runtime_report::{
-    build_unit_test_runtime_grouped_report, format_unit_test_runtime_grouped_report,
+    UnitTestTiming, build_unit_test_runtime_grouped_report, format_unit_test_runtime_grouped_report,
 };
 
 #[cfg(test)]

@@ -1,6 +1,10 @@
-use super::stable_fnv1a_64;
+use crate::analyze_cache::fnv1a64;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+
+pub(crate) fn stable_fnv1a_64(s: &str) -> u64 {
+    fnv1a64(0xcbf2_9ce4_8422_2325, s.as_bytes())
+}
 
 pub(super) fn path_prefix_key(path: &Path, depth: usize) -> String {
     let mut comps: Vec<String> = path

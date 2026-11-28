@@ -1,5 +1,6 @@
 mod expand;
 mod model;
+mod model_load;
 mod model_python;
 mod model_rust;
 mod parse;

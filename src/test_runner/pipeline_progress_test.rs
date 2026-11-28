@@ -22,7 +22,7 @@ fn print_classified_status_line_uses_emit_test_progress() {
 fn spawn_language_jobs_honors_configured_jobs() {
     let jobs = include_str!("pipeline_jobs.rs");
     let share = include_str!("pipeline_job_share.rs");
-    let src = include_str!("pipeline.rs");
+    let src = [include_str!("pipeline.rs"), include_str!("pipeline_prefix.rs")].concat();
     assert!(
         jobs.contains("for language in crate::test_runner::lang_registry::languages()")
             && jobs.contains("expect_language_remaining(language)"),
@@ -106,7 +106,7 @@ fn selecting_and_workspace_lines_appear_for_all_dry_run() {
 #[cfg(unix)]
 #[test]
 fn lang_rust_omits_selecting_python() {
-    let src = include_str!("pipeline.rs");
+    let src = include_str!("pipeline_prefix.rs");
     let jobs = include_str!("pipeline_jobs.rs");
     assert!(jobs.contains("format!(\"select_{}\", language.label())"));
     assert_eq!(
@@ -205,7 +205,7 @@ fn recap_clock_is_process_start_not_summed_phases() {
 
 #[test]
 fn cold_init_is_decided_in_shared_prefix() {
-    let src = include_str!("pipeline.rs");
+    let src = include_str!("pipeline_prefix.rs");
     let jobs = include_str!("pipeline_jobs.rs");
     assert!(
         src.contains("cold_init: should_force_cold_initialization")

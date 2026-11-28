@@ -4,7 +4,9 @@ use super::super::lang_registry::rules_for;
 use super::super::language_keyed::LanguageKeyed;
 use super::super::runners;
 use super::super::targets::resolve_target_operands_with;
-use super::{PlannedSelectors, planned_current, planned_from_selector_plan};
+use super::super::planned_selectors::{
+    PlannedSelectors, planned_current, planned_from_selector_plan,
+};
 
 pub(super) fn plan_explicit_target_selectors(
     repo_root: &std::path::Path,
