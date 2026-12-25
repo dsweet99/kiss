@@ -1,10 +1,8 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
-
-use fs2::FileExt;
 
 const ONESHOT_LOCK_POLL: Duration = Duration::from_millis(10);
 
@@ -26,10 +24,10 @@ impl OneshotLockGuard {
             .read(true)
             .write(true)
             .open(path)?;
-        match file.try_lock_exclusive() {
+        match file.try_lock() {
             Ok(()) => Ok(Some(Self { _file: file })),
-            Err(err) if err.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            Err(err) => Err(err),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(err)) => Err(err),
         }
     }
 }

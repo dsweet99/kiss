@@ -185,11 +185,11 @@ fn load_workspace_roots(workspace_manifest: &Path) -> Result<Vec<CargoRoot>, Rol
     let disk_cache_path = manifest_key.map(|hash| {
         let kiss_dir = crate::test_state_dir(parent);
         let _ = std::fs::create_dir_all(&kiss_dir);
-        kiss_dir.join(format!("cargo_roots_v3_{hash:016x}.bin"))
+        kiss_dir.join(format!("cargo_roots_v4_{hash:016x}.json"))
     });
     if let Some(ref path) = disk_cache_path
         && let Ok(bytes) = std::fs::read(path)
-        && let Ok((inventory, roots)) = bincode::deserialize::<(u64, Vec<CargoRoot>)>(&bytes)
+        && let Ok((inventory, roots)) = serde_json::from_slice::<(u64, Vec<CargoRoot>)>(&bytes)
         && inventory == target_inventory_stamp(&roots)
     {
         remember_roots(key, (manifest_key, inventory), &roots);
@@ -198,7 +198,7 @@ fn load_workspace_roots(workspace_manifest: &Path) -> Result<Vec<CargoRoot>, Rol
     let roots = load_workspace_roots_uncached(workspace_manifest)?;
     let inventory = target_inventory_stamp(&roots);
     if let Some(ref path) = disk_cache_path
-        && let Ok(bytes) = bincode::serialize(&(inventory, &roots))
+        && let Ok(bytes) = serde_json::to_vec(&(inventory, &roots))
     {
         let _ = std::fs::write(path, bytes);
     }

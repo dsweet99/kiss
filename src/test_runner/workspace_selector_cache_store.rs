@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::analyze_cache::fnv1a64;
 
-pub(super) const SCHEMA_VERSION: &str = "workspace-test-selectors-v13";
+pub(super) const SCHEMA_VERSION: &str = "workspace-test-selectors-v14";
 
 pub(super) const PYTHON_CACHE_FILE: &str = "python_test_selectors.json";
 

@@ -1,12 +1,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-use fs2::FileExt;
 
 thread_local! {
     static HELD: RefCell<HashMap<PathBuf, (File, usize)>> = RefCell::new(HashMap::new());
@@ -45,7 +43,7 @@ fn acquire(state_dir: &Path, timeout: Option<Duration>) -> io::Result<Option<Tes
             .write(true)
             .open(&path)?;
         match timeout {
-            None => file.lock_exclusive()?,
+            None => file.lock()?,
             Some(timeout) => {
                 if !wait_for_lock(&file, timeout)? {
                     return Ok(None);
@@ -64,15 +62,15 @@ fn acquire(state_dir: &Path, timeout: Option<Duration>) -> io::Result<Option<Tes
 fn wait_for_lock(file: &File, timeout: Duration) -> io::Result<bool> {
     let deadline = Instant::now() + timeout;
     loop {
-        match file.try_lock_exclusive() {
+        match file.try_lock() {
             Ok(()) => return Ok(true),
-            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+            Err(TryLockError::WouldBlock) => {
                 if Instant::now() >= deadline {
                     return Ok(false);
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Err(err) => return Err(err),
+            Err(TryLockError::Error(err)) => return Err(err),
         }
     }
 }
@@ -102,7 +100,7 @@ const RETIRED_PATHS: &[&str] = &[
     "rust_tool_versions.json",
     "watch",
 ];
-const RETIRED_PREFIXES: &[&str] = &["cargo_roots_v1_", "cargo_roots_v2_"];
+const RETIRED_PREFIXES: &[&str] = &["cargo_roots_v1_", "cargo_roots_v2_", "cargo_roots_v3_"];
 
 pub fn discard_retired_state_if_idle(state_dir: &Path) {
     let Ok(path) = state_dir.join("writer.lock").canonicalize() else {
@@ -114,7 +112,7 @@ pub fn discard_retired_state_if_idle(state_dir: &Path) {
     let Ok(file) = OpenOptions::new().read(true).write(true).open(&path) else {
         return;
     };
-    if file.try_lock_exclusive().is_ok() {
+    if file.try_lock().is_ok() {
         discard_retired_state(state_dir);
     }
 }
@@ -173,17 +171,17 @@ mod tests {
         fs::create_dir_all(state.join("rslip_cache").join("hosts")).unwrap();
         fs::write(cache.join("current_generation.json"), b"{}").unwrap();
         fs::write(state.join("test_last_status.json"), b"{}").unwrap();
-        fs::write(state.join("cargo_roots_v2_00.bin"), b"").unwrap();
         fs::write(state.join("cargo_roots_v3_00.bin"), b"").unwrap();
+        fs::write(state.join("cargo_roots_v4_00.json"), b"").unwrap();
         drop(lock_test_state_dir(state).unwrap());
         fs::write(state.join("test_last_status.json"), b"{}").unwrap();
         discard_retired_state_if_idle(state);
-        fs::write(state.join("cargo_roots_v2_00.bin"), b"").unwrap();
+        fs::write(state.join("cargo_roots_v3_00.bin"), b"").unwrap();
         {
             let _held = lock_test_state_dir(state).unwrap();
-            fs::write(state.join("cargo_roots_v2_00.bin"), b"").unwrap();
+            fs::write(state.join("cargo_roots_v3_00.bin"), b"").unwrap();
             discard_retired_state_if_idle(state);
-            assert!(state.join("cargo_roots_v2_00.bin").exists());
+            assert!(state.join("cargo_roots_v3_00.bin").exists());
         }
         drop(lock_test_state_dir(state).unwrap());
         for gone in [
@@ -191,11 +189,11 @@ mod tests {
             "rslip_cache",
             "target-reports",
             "test_last_status.json",
-            "cargo_roots_v2_00.bin",
+            "cargo_roots_v3_00.bin",
         ] {
             assert!(!state.join(gone).exists(), "{gone} must be discarded");
         }
-        for kept in ["records/rust", "cargo_roots_v3_00.bin"] {
+        for kept in ["records/rust", "cargo_roots_v4_00.json"] {
             assert!(state.join(kept).exists(), "{kept} must stay");
         }
     }

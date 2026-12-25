@@ -161,7 +161,7 @@ impl<'ast> Visit<'ast> for NameRefVisitor {
         self.skip_path = skip_self;
         self.visit_type(&node.self_ty);
         self.skip_path = false;
-        if let Some((_, path, _)) = &node.trait_ {
+        if let Some((path, _)) = &node.trait_ {
             self.visit_path(path);
         }
         for item in &node.items {

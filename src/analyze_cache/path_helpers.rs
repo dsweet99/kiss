@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::analyze::FocusFilter;
 
 pub(super) fn cache_path_full(repo_root: &Path, fingerprint: &str) -> PathBuf {
-    check_cache::cache_dir(repo_root).join(format!("check_full_{fingerprint}.bin"))
+    check_cache::cache_dir(repo_root).join(format!("check_full_{fingerprint}.json"))
 }
 
 pub(super) fn same_cached_paths(
@@ -66,6 +66,6 @@ pub(super) fn same_cached_paths(
 pub(super) fn load_full_cache(repo_root: &Path, fingerprint: &str) -> Option<FullCheckCache> {
     let p = cache_path_full(repo_root, fingerprint);
     let bytes = std::fs::read(p).ok()?;
-    let c: FullCheckCache = bincode::deserialize(&bytes).ok()?;
+    let c: FullCheckCache = serde_json::from_slice(&bytes).ok()?;
     (c.fingerprint == fingerprint).then_some(c)
 }

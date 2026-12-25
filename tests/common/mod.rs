@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use fs2::FileExt;
 use kiss::parsing::{ParsedFile, create_parser, parse_file};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -62,7 +61,7 @@ pub fn is_full_check_cache_file(path: &Path) -> bool {
     name.starts_with("check_full_")
         && Path::new(name)
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
 }
 
 pub fn list_full_check_cache_files(repo: &Path) -> Vec<PathBuf> {
@@ -329,9 +328,9 @@ fn seeded_python_fixture_lock() -> SeededPythonFixtureLock {
         .truncate(false)
         .open(&path)
         .unwrap_or_else(|err| panic!("seeded python fixture lock {}: {err}", path.display()));
-    file.lock_exclusive().unwrap_or_else(|err| {
+    file.lock().unwrap_or_else(|err| {
         panic!(
-            "seeded python fixture lock_exclusive {}: {err}",
+            "seeded python fixture lock {}: {err}",
             path.display()
         )
     });

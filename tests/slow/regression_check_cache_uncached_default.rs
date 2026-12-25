@@ -53,10 +53,10 @@ fn is_check_full_file(entry: &fs::DirEntry) -> bool {
         .file_stem()
         .and_then(|s| s.to_str())
         .is_some_and(|stem| stem.starts_with("check_full_"));
-    let ext_is_bin = path
+    let ext_is_json = path
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"));
-    stem_starts && ext_is_bin
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+    stem_starts && ext_is_json
 }
 
 fn count_check_full_files(cache_dir: &std::path::Path) -> usize {
@@ -98,7 +98,7 @@ fn kiss_check_default_writes_full_check_cache() {
     let written = count_check_full_files(&cache_dir);
     assert!(
         written >= 1,
-        "kiss check (no --all) did not write any check_full_*.bin to {} \
+        "kiss check (no --all) did not write any check_full_*.json to {} \
          — the full-check cache is silently bypassed for the default \
          inner-loop invocation. Subsequent `kiss check` calls will pay \
          the full analysis cost every time.\n\
@@ -117,6 +117,6 @@ fn kiss_check_default_writes_full_check_cache() {
     assert_eq!(
         count_check_full_files(&home_cache),
         0,
-        "check_full_*.bin must not land under HOME/.cache/kiss"
+        "check_full_*.json must not land under HOME/.cache/kiss"
     );
 }

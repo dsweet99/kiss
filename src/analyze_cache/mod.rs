@@ -18,7 +18,7 @@ use path_helpers::{cache_path_full, same_cached_paths};
 pub(crate) use stats_top::try_run_cached_stats_summary;
 pub use store_full::{FullCacheInputs, store_full_cache_from_run};
 
-const CACHE_SCHEMA_VERSION: &str = "v19-rust-package-qualified-names";
+const CACHE_SCHEMA_VERSION: &str = "v20-tree-sitter-0.27-syn-3";
 
 fn mix_config_into_fingerprint(mut h: u64, cfg: &Config) -> u64 {
     for u in [
@@ -106,7 +106,7 @@ pub fn fingerprint_for_check(
 pub fn store_full_cache(repo_root: &std::path::Path, cache: &FullCheckCache) {
     let dir = check_cache::cache_dir(repo_root);
     let _ = std::fs::create_dir_all(&dir);
-    let Ok(bytes) = bincode::serialize(cache) else {
+    let Ok(bytes) = serde_json::to_vec(cache) else {
         return;
     };
     let _ = std::fs::write(cache_path_full(repo_root, &cache.fingerprint), bytes);

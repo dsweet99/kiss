@@ -140,11 +140,11 @@ unsafe extern "C" fn arena_free(ptr: *mut c_void) {
 pub(crate) fn install() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe {
-        tree_sitter::set_allocator(
-            Some(arena_malloc),
-            Some(arena_calloc),
-            Some(arena_realloc),
-            Some(arena_free),
-        );
+        tree_sitter::set_allocator(Some(tree_sitter::Allocator {
+            malloc: arena_malloc,
+            calloc: arena_calloc,
+            realloc: arena_realloc,
+            free: arena_free,
+        }));
     });
 }

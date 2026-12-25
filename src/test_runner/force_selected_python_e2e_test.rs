@@ -2,7 +2,6 @@ use std::fs::{self, OpenOptions};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use fs2::FileExt;
 use tempfile::TempDir;
 
 use crate::cwd_test_lock;
@@ -116,7 +115,7 @@ fn force_python_repo_lock() -> ForcePythonFixtureLock {
         .truncate(false)
         .open(&lock_path)
         .unwrap_or_else(|e| panic!("open {}: {e}", lock_path.display()));
-    file.lock_exclusive()
+    file.lock()
         .unwrap_or_else(|e| panic!("lock {}: {e}", lock_path.display()));
     ForcePythonFixtureLock {
         _mutex,

@@ -27,6 +27,8 @@
 - `kiss viz` module names and paths are relative to the current directory (or, failing that, drop the prefix that all modules share), so Python modules no longer carry the absolute path.
 - `[test] test_coverage_threshold` and `test_coverage_scope` still load, but `kiss` now prints a warning that they have no effect.
 - In the Rust dependency graph, a file included with `include!()` is now part of the module that includes it (or of the inline `mod` that contains the `include!()`) instead of a separate node. Its references are resolved in that module's scope, and cycles no longer pass through the fragment, so `cycle_size` values and graph node counts can drop.
+- Dependencies are updated, including `tree-sitter` 0.27, `tree-sitter-python` 0.25, `syn` 3, and `petgraph` 0.8. Five are removed: `fa-leiden-cd`, `cargo-config2`, and `notify` were unused, the standard library's file locks replace `fs2`, and `serde_json` replaces the unmaintained `bincode`. Building `kiss` now needs Rust 1.89 or later.
+- The check cache and the Cargo target cache are now stored as JSON. Caches written by earlier versions are ignored, so the first run after upgrading is slower.
 
 ## 0.4.13 — 2026-10-10
 

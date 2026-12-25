@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::analyze_cache::fnv1a64;
 
-const DISK_SCHEMA: &str = "selector-source-digests-v5";
+const DISK_SCHEMA: &str = "selector-source-digests-v6";
 const DISK_FILE: &str = "selector_source_digests.json";
 
 #[derive(Clone, Eq, PartialEq, Hash)]

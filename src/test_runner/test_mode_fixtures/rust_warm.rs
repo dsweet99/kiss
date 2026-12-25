@@ -3,7 +3,6 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use fs2::FileExt;
 use kiss::rpytest_runner::TestStatus;
 use tempfile::TempDir;
 
@@ -55,7 +54,7 @@ fn lock_fixture(mutex: &'static Mutex<()>, lock_name: &str) -> FixtureLock {
         .truncate(false)
         .open(&lock_path)
         .unwrap_or_else(|e| panic!("open {}: {e}", lock_path.display()));
-    file.lock_exclusive()
+    file.lock()
         .unwrap_or_else(|e| panic!("lock {}: {e}", lock_path.display()));
     FixtureLock {
         _mutex,
@@ -355,7 +354,7 @@ fn retarget_cloned_kiss_cache(src: &Path, dst: &Path) {
             }
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if (name.starts_with("cargo_roots_") && name.ends_with(".bin"))
+            if (name.starts_with("cargo_roots_") && name.ends_with(".json"))
                 || name == "rust_test_selectors.json"
                 || (name.starts_with("rust_test_selectors.") && name.ends_with(".json"))
             {
